@@ -4,36 +4,17 @@ import { catchAsync } from '../../utils/catchAsync'
 import { sendResponse } from '../../utils/sendResponse'
 import { IRequestUser } from './auth.interface'
 import { AuthService } from './auth.service'
+import { AppError } from '../../utils/AppError'
 
-const registerPatient = catchAsync(async (req: Request, res: Response) => {
+const registerUser = catchAsync(async (req: Request, res: Response) => {
     const payload = req.body
-    const result = await AuthService.registerPatient(payload)
-
-    const { accessToken, refreshToken, user, patient } = result
-
-    res.cookie("accessToken", accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 // 24 hour or 1 day
-    })
-    res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
-    })
+    const result = await AuthService.registerUser(payload)
 
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
         success: true,
-        message: 'Patient registered successfully',
-        data: {
-            accessToken,
-            refreshToken,
-            user,
-            patient,
-        },
+        message: "Verifications Email Send Successfully",
+        data: null,
     })
 })
 
@@ -70,7 +51,7 @@ const getMe = catchAsync(async (req: Request, res: Response) => {
     const user = req.user as unknown as IRequestUser
 
     if (!user) {
-        throw new Error('User information is missing in the request')
+        throw new AppError(httpStatus.NOT_FOUND, 'User information is missing in the request')
     }
 
     const result = await AuthService.getMe(user)
@@ -84,7 +65,10 @@ const getMe = catchAsync(async (req: Request, res: Response) => {
 
 const refreshToken = catchAsync(async (req: Request, res: Response) => {
     if (!req.cookies.refreshToken) {
-        throw new Error('Refresh token is missing')
+        throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            'Refresh token is missing. Please log in again.'
+        );
     }
     const result = await AuthService.refreshToken(req.cookies.refreshToken)
     const { accessToken, refreshToken: newRefreshToken } = result
@@ -113,10 +97,40 @@ const refreshToken = catchAsync(async (req: Request, res: Response) => {
     })
 })
 
+const googleLogIn = catchAsync(async (req: Request, res: Response) => {
+    const payload = req.body;
+    const result = await AuthService.googleLogIn(payload);
+    const { accessToken, refreshToken } = result;
+
+    res.cookie("accessToken", accessToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: "none",
+        maxAge: 1000 * 60 * 60 * 24, // 24 hour or 1 day
+    });
+    res.cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: false,
+        sameSite: "none",
+        maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
+    });
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "New tokens generated successfully",
+        data: {
+            accessToken,
+            refreshToken,
+        },
+    });
+});
+
 
 export const AuthController = {
-    registerPatient,
+    registerUser,
     loginUser,
     getMe,
     refreshToken,
+    googleLogIn
 }

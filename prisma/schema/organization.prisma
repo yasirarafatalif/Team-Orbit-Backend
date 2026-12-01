@@ -1,0 +1,21 @@
+model Organization {
+    id            String  @id @default(uuid())
+    name          String
+    slug          String  @unique
+    description   String?
+    logoPublicId  String  @default("")
+    logoUrl       String  @default("")
+    createdBy     String
+    createdByUser User    @relation("CreatedOrganizations", fields: [createdBy], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    updatedBy     String?
+    updatedByUser User?   @relation("UpdatedOrganizations", fields: [updatedBy], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    projects Project[]
+    teams    Team[]
+
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+    deletedAt DateTime?
+
+    @@map("organizations")
+}
