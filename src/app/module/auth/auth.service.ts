@@ -6,6 +6,7 @@ import config from '../../config'
 import { prisma } from '../../lib/prisma'
 import { jwtUtils } from '../../utils/jwt'
 import {
+    IEmailVerifyPayload,
     IGoogleLogInPayload,
     ILoginUserPayload,
     IRegisterUserPayload,
@@ -27,7 +28,7 @@ const registerUser = async (payload: IRegisterUserPayload) => {
     });
 
     if (isUserExists) {
-        throw new Error("User with this email already exists");
+        throw new AppError(httpStatus.BAD_REQUEST, "User with this email already exists");
     }
 
     const hashedPassword = await bcrypt.hash(password, 8);
@@ -75,6 +76,125 @@ const registerUser = async (payload: IRegisterUserPayload) => {
 
 
     return null;
+};
+
+//verify email and otp and register user
+
+const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
+    const { otp } = payload;
+    const email = payload.email.trim().toLowerCase();
+    const isUserExist = await prisma.user.findUnique({
+        where: { email },
+    });
+
+    if (isUserExist?.status === "BLOCKED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been blocked. Please contact support."
+        );
+    }
+
+    if (isUserExist?.emailVerified) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Your email address has already been verified."
+        );
+    }
+
+    if (isUserExist?.isDeleted || isUserExist?.status === "DELETED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been deleted. Please contact support."
+        );
+    }
+
+    const otpKey = `user-registration-otp:${email}`;
+
+    const redisOtp = await redisClient.get(otpKey);
+
+    if (!redisOtp) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Invalid or expired OTP."
+        );
+    }
+
+    if (redisOtp !== otp) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "OTP does not match."
+        );
+    }
+
+    await redisClient.del(otpKey);
+    const patientRegistrationKey = `user-registration-data:${email}`;
+
+    const redisPatientData = await redisClient.get(patientRegistrationKey);
+
+
+    if (!redisPatientData) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Patient not found."
+        );
+    }
+    const patientPayload: IRegisterUserPayload = JSON.parse(redisPatientData);
+
+    // send email
+    // await EmailService.sendEmail({
+    //     to: patientPayload.email,
+    //     subject: "Account Created Successfully | PH-Health-Care",
+    //     templateName: "account-created-success",
+    //     templateData: {
+    //         name: patientPayload.name,
+    //         email: patientPayload.email,
+    //         year: new Date().getFullYear(),
+    //         loginUrl: "https:http://localhost:5000/login",
+    //     },
+    // });
+
+    //create db to data
+    const createdUser = await prisma.user.create({
+        data: {
+            name: patientPayload.name,
+            email: patientPayload.email,
+            password: patientPayload.password,
+            role: Role.GUEST,
+            status: UserStatus.ACTIVE,
+            emailVerified: false,
+
+        },
+        omit: { password: true },
+
+    });
+
+    await redisClient.del(patientRegistrationKey);
+    const { ...user } = createdUser;
+
+    const jwtPayload = {
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+    };
+
+    const accessToken = jwtUtils.createToken(
+        jwtPayload,
+        config.jwt_access_secret,
+        config.jwt_access_expires_in as SignOptions,
+    );
+
+    const refreshToken = jwtUtils.createToken(
+        jwtPayload,
+        config.jwt_refresh_secret,
+        config.jwt_refresh_expires_in as SignOptions,
+    );
+
+    return {
+        accessToken,
+        refreshToken,
+        user,
+    };
 };
 
 const loginUser = async (payload: ILoginUserPayload) => {
@@ -377,5 +497,6 @@ export const AuthService = {
     loginUser,
     getMe,
     refreshToken,
-    googleLogIn
+    googleLogIn,
+    verifyEmailWithUser
 }
