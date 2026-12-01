@@ -7,10 +7,12 @@ import { prisma } from '../../lib/prisma'
 import { jwtUtils } from '../../utils/jwt'
 import {
     IEmailVerifyPayload,
+    IForgotPasswordPayload,
     IGoogleLogInPayload,
     ILoginUserPayload,
     IRegisterUserPayload,
-    IRequestUser
+    IRequestUser,
+    IResetPasswordPayload
 } from './auth.interface'
 import { TokenPayload } from 'google-auth-library'
 import { googleClient } from '../../lib/googleAuth'
@@ -161,7 +163,7 @@ const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
             password: patientPayload.password,
             role: Role.GUEST,
             status: UserStatus.ACTIVE,
-            emailVerified: false,
+            emailVerified: true,
 
         },
         omit: { password: true },
@@ -433,12 +435,6 @@ const googleLogIn = async (payload: IGoogleLogInPayload) => {
                     googleId: googleIdTokenPayload.sub,
                     authProvider: AuthProvider.GOOGLE,
                     emailVerified: true,
-                    patient: {
-                        create: {
-                            name: googleIdTokenPayload.name,
-                            email: googleIdTokenPayload.email,
-                        },
-                    },
                 },
             });
         }
@@ -489,6 +485,190 @@ const googleLogIn = async (payload: IGoogleLogInPayload) => {
     };
 };
 
+// forgot password
+
+const forgetPassword = async (payload: IForgotPasswordPayload) => {
+    const { email } = payload;
+
+    const isUserExist = await prisma.user.findUnique({
+        where: {
+            email,
+        },
+    });
+
+    if (!isUserExist) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User does not exist."
+        );
+    }
+
+    if (isUserExist.status === "BLOCKED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been blocked. Please contact support."
+        );
+    }
+
+    if (!isUserExist.emailVerified) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your email is not verified. Please verify your email first."
+        );
+    }
+
+    if (isUserExist.isDeleted || isUserExist.status === "DELETED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been deleted. Please contact support."
+        );
+    }
+
+    if (isUserExist.googleId && isUserExist.authProvider === "GOOGLE") {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "This account is registered with Google. Please sign in using Google."
+        );
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const expirationSeconds = 5 * 60;
+
+    const key = `forgot-password-otp:${isUserExist.email}`;
+
+    await redisClient.set(key, otp, {
+        expiration: {
+            type: "EX",
+            value: expirationSeconds,
+        },
+    });
+    //   await EmailService.sendEmail({
+    //     to: isUserExist.email,
+    //     subject: "Reset Your Password | PH-Health-Care",
+    //     templateName: "forgot-password",
+    //     templateData: {
+    //       name: isUserExist.name,
+    //       email: isUserExist.email,
+    //       otp,
+    //       year: new Date().getFullYear(),
+    //     },
+    //   });
+};
+
+//reset password
+const resetPassword = async (payload: IResetPasswordPayload) => {
+    const { email, otp, newPassword } = payload;
+
+    if (!email) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your email address."
+        );
+    }
+
+    if (!newPassword) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your new password."
+        );
+    }
+
+    if (!otp) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your OTP."
+        );
+    }
+
+    const isUserExist = await prisma.user.findUnique({
+        where: {
+            email,
+        },
+    });
+
+    if (!isUserExist) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User does not exist."
+        );
+    }
+
+    if (isUserExist.status === "BLOCKED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been blocked. Please contact support."
+        );
+    }
+
+    if (!isUserExist.emailVerified) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your email is not verified. Please verify your email first."
+        );
+    }
+
+    if (isUserExist.isDeleted || isUserExist.status === "DELETED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been deleted. Please contact support."
+        );
+    }
+
+    if (isUserExist.googleId && isUserExist.authProvider === "GOOGLE") {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "This account is registered with Google. Please use Google authentication."
+        );
+    }
+
+    const key = `forgot-password-otp:${isUserExist.email}`;
+
+    const redisOtp = await redisClient.get(key);
+
+    if (!redisOtp) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "OTP is invalid or expired. Please request a new OTP."
+        );
+    }
+
+    if (redisOtp !== otp) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "OTP does not match."
+        );
+    }
+
+    const hashedNewPassword = await bcrypt.hash(
+        newPassword,
+        Number(config.bcrypt_salt_rounds),
+    );
+
+    await prisma.user.update({
+        where: {
+            email: isUserExist.email,
+        },
+        data: {
+            password: hashedNewPassword,
+        },
+    });
+
+    await redisClient.del([key]);
+
+    //   await EmailService.sendEmail({
+    //     to: isUserExist.email,
+    //     subject: "Password Reset Successful | PH-Health-Care",
+    //     templateName: "password-reset-success",
+    //     templateData: {
+    //       name: isUserExist.name,
+    //       email: isUserExist.email,
+    //       year: new Date().getFullYear(),
+    //     },
+    //   });
+
+};
+
+
+
 
 
 
@@ -497,6 +677,8 @@ export const AuthService = {
     loginUser,
     getMe,
     refreshToken,
+    resetPassword,
+    forgetPassword,
     googleLogIn,
     verifyEmailWithUser
 }

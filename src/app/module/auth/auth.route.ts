@@ -10,7 +10,17 @@ router.post('/login', AuthController.loginUser)
 router.post(
     "/verify-email",
     // validateRequest(UserValidation.EmailVerificationsZodSchema),
-    AuthController.verifyPatient,
+    AuthController.verifyUser,
+);
+router.post(
+    "/forget-password",
+    // validateRequest(UserValidation.EmailVerificationsZodSchema),
+    AuthController.forgetPassword,
+);
+router.post(
+    "/reset-password",
+    // validateRequest(UserValidation.EmailVerificationsZodSchema),
+    AuthController.resetPassword,
 );
 router.get(
     '/me',
