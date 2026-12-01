@@ -4,6 +4,7 @@ model User {
   email              String
   password           String?
   address            String?
+  contactNumber      String?
   googleId           String?
   authProvider       AuthProvider @default(CREDENTIAL)
   imagePublicId      String       @default("")

@@ -50,7 +50,11 @@ export const globalErrorHandler = async (
 		errorMessage = err.message
 		statusCode = err.statusCode
 
-	} else if (err instanceof Error) {
+	}
+	//  else if (err instanceof Error) {
+	// 	errorMessage = err.message;
+	// }
+	 else if (err instanceof AppError) {
 		errorMessage = err.message;
 	}
 

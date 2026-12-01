@@ -6,6 +6,7 @@ import config from '../../config'
 import { prisma } from '../../lib/prisma'
 import { jwtUtils } from '../../utils/jwt'
 import {
+    IChangePasswordPayload,
     IEmailVerifyPayload,
     IForgotPasswordPayload,
     IGoogleLogInPayload,
@@ -668,6 +669,110 @@ const resetPassword = async (payload: IResetPasswordPayload) => {
 };
 
 
+const changePassword = async (payload: IChangePasswordPayload) => {
+    const { email, newPassword, password } = payload;
+
+    if (!email) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your email address."
+        );
+    }
+
+    if (!newPassword) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your new password."
+        );
+    }
+    if (!password) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter your current password."
+        );
+    }
+
+
+    const isUserExist = await prisma.user.findUnique({
+        where: {
+            email,
+        },
+    });
+
+    if (!isUserExist) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User does not exist."
+        );
+    }
+
+    if (isUserExist.status === "BLOCKED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been blocked. Please contact support."
+        );
+    }
+
+    if (!isUserExist.emailVerified) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your email is not verified. Please verify your email first."
+        );
+    }
+
+    if (isUserExist.isDeleted || isUserExist.status === "DELETED") {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been deleted. Please contact support."
+        );
+    }
+
+    if (isUserExist.googleId && isUserExist.authProvider === "GOOGLE") {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "This account is registered with Google. Please use Google authentication."
+        );
+    }
+
+    const isPasswordMatched = await bcrypt.compare(password, isUserExist.password!);
+
+    if (!isPasswordMatched) {
+        throw new AppError(
+            httpStatus.UNAUTHORIZED,
+            "Current password is incorrect."
+        );
+    };
+
+    const hashedNewPassword = await bcrypt.hash(
+        newPassword,
+        Number(config.bcrypt_salt_rounds),
+    );
+
+    await prisma.user.update({
+        where: {
+            email: isUserExist.email,
+        },
+        data: {
+            password: hashedNewPassword,
+        },
+    });
+
+
+
+    //   await EmailService.sendEmail({
+    //     to: isUserExist.email,
+    //     subject: "Password Reset Successful | PH-Health-Care",
+    //     templateName: "password-reset-success",
+    //     templateData: {
+    //       name: isUserExist.name,
+    //       email: isUserExist.email,
+    //       year: new Date().getFullYear(),
+    //     },
+    //   });
+
+};
+
+
 
 
 
@@ -680,5 +785,6 @@ export const AuthService = {
     resetPassword,
     forgetPassword,
     googleLogIn,
-    verifyEmailWithUser
+    verifyEmailWithUser,
+    changePassword
 }

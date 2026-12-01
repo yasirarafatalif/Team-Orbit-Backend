@@ -8,7 +8,7 @@ import { AppError } from '../../utils/AppError'
 
 const registerUser = catchAsync(async (req: Request, res: Response) => {
     const payload = req.body
-    const result = await AuthService.registerUser(payload)
+    await AuthService.registerUser(payload);
 
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
@@ -159,7 +159,7 @@ const googleLogIn = catchAsync(async (req: Request, res: Response) => {
 
 const forgetPassword = catchAsync(async (req: Request, res: Response) => {
   const payload = req.body;
-  const result = await AuthService.forgetPassword(payload);
+  await AuthService.forgetPassword(payload);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -171,7 +171,18 @@ const forgetPassword = catchAsync(async (req: Request, res: Response) => {
 
 const resetPassword = catchAsync(async (req: Request, res: Response) => {
   const payload = req.body;
-  const result = await AuthService.resetPassword(payload);
+  await AuthService.resetPassword(payload);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Password Change Successfully. Please check your email.",
+    data: null,
+  });
+});
+
+const changePassword = catchAsync(async (req: Request, res: Response) => {
+  const payload = req.body;
+  await AuthService.changePassword(payload);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -190,5 +201,6 @@ export const AuthController = {
     forgetPassword,
     refreshToken,
     resetPassword,
-    googleLogIn
+    googleLogIn,
+    changePassword
 }

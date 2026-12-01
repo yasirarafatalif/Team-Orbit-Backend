@@ -34,3 +34,8 @@ export interface IResetPasswordPayload {
     newPassword: string,
     otp: string
 }
+export interface IChangePasswordPayload {
+    email: string,
+    newPassword: string,
+    password: string,
+}
