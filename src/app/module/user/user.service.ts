@@ -276,12 +276,16 @@ const updateUserStatus = async (userId: string, status: UserStatus) => {
         );
     }
 
-    if (isUserExist.role === "SUPER_ADMIN") {
+    if (isUserExist.role === Role.SUPER_ADMIN) {
         throw new AppError(
             httpStatus.FORBIDDEN,
             "Super Admin status cannot be changed."
         );
-    }
+    };
+
+
+    // if super_admin is blocked any user then admin send email to user why he/she is blocked 
+    
 
     const result = await prisma.user.update({
         where: {

@@ -1,0 +1,54 @@
+
+export interface ICreateOrganization {
+  name: string;
+  slug: string;
+  description?: string;
+}
+export interface IAcceptOrganization {
+  action: "APPROVED" | "REJECTED";
+  rejectionReason?: string;
+}
+
+export interface ICreateOrganization {
+  name: string;
+  slug: string;
+  description?: string;
+  logoPublicId?: string;
+  logoUrl?: string;
+}
+
+export interface IUpdateOrganization {
+  name?: string;
+  slug?: string;
+  description?: string;
+  logoPublicId?: string;
+  logoUrl?: string;
+}
+
+export interface IOrganizationFilterRequest {
+  searchTerm?: string;
+  name?: string;
+  slug?: string;
+}
+
+export interface IQuery {
+  page?: string;
+  limit?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  searchTerm?: string;
+}
+
+export interface IOrganizationResponse {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoPublicId: string;
+  logoUrl: string;
+  createdBy: string;
+  updatedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}

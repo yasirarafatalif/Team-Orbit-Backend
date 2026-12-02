@@ -18,10 +18,15 @@ model User {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
-  // organizations relations 
-  createdOrganizations Organization[] @relation("CreatedOrganizations")
-  updatedOrganizations Organization[] @relation("UpdatedOrganizations")
+  //organization request 
 
+  organizationApplications     OrganizationRequest[] @relation("OrganizationApplications")
+  reviewedOrganizationRequests OrganizationRequest[]
+
+  // organizations relations 
+  createdOrganizations        Organization[]       @relation("CreatedOrganizations")
+  OrganizationRequestReviewer Organization[]       @relation("OrganizationRequestReviewer")
+  organizationMember          OrganizationMember[]
 
   @@unique([email])
   @@map("users")
