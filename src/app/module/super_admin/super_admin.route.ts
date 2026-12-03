@@ -24,6 +24,42 @@ router.get(
     Super_Admin_Controller.getAllOrganizationRequests
 );
 
+// Get organization details
+router.get(
+    "/organizations/:organizationId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSingleOrganizationSchema),
+    Super_Admin_Controller.getSingleOrganization
+);
+
+// Update organization status
+router.patch(
+    "/organizations/:organizationId/status",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.updateOrganizationStatusSchema),
+    Super_Admin_Controller.updateOrganizationStatus
+);
+
+// Delete organization
+router.delete(
+    "/organizations/:organizationId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.deleteOrganizationSchema),
+    Super_Admin_Controller.deleteOrganization
+);
+
+
+// Get organization members
+router.get(
+    "/organizations/:organizationId/members",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getOrganizationMembersSchema),
+    Super_Admin_Controller.getOrganizationMembers
+);
+
+
+
+
 // Review organization request (Approve / Reject)
 router.patch(
     "/organization-requests/review/:requestId",

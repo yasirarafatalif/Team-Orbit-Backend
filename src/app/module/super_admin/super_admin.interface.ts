@@ -20,3 +20,7 @@ export interface IAcceptOrganization {
   action: OrganizationRequestStatus;
   rejectionReason?: string;
 }
+
+export interface IUpdateOrganizationStatus {
+    status: OrganizationStatus;
+}

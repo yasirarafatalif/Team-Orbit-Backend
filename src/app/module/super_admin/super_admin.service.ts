@@ -1,9 +1,9 @@
-import  httpStatus  from 'http-status';
+import httpStatus from 'http-status';
 import { OrganizationMemberRole, OrganizationRequestStatus, Prisma } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IOrganizationQuery, IOrganizationRequestQuery } from "./super_admin.interface";
+import { IAcceptOrganization, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 
 
 
@@ -135,6 +135,137 @@ const getAllOrganizations = async (query: IOrganizationQuery) => {
         },
 
         data: organizations,
+    };
+};
+
+
+// get single organization
+
+const getSingleOrganization = async (organizationId: string) => {
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        include: {
+            members: {
+                where: {
+                    organizationRole:
+                        OrganizationMemberRole.ORGANIZATION_OWNER,
+                },
+                select: {
+                    id: true,
+                    organizationRole: true,
+                    user: {
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                            imageUrl: true,
+                        },
+                    },
+                },
+                orderBy: {
+                    joinedAt: "asc",
+                },
+            },
+            _count: {
+                select: {
+                    members: true,
+                    teams: true,
+                    projects: true,
+                },
+            },
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    return organization;
+};
+
+// update organization
+
+const updateOrganizationStatus = async (
+    organizationId: string,
+    payload: IUpdateOrganizationStatus
+) => {
+    const isOrganizationExist = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            status: true,
+        },
+    });
+
+    if (!isOrganizationExist) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+    if (isOrganizationExist.status === payload.status) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Organization has already with this status."
+        );
+    }
+
+    const updatedOrganization = await prisma.organization.update({
+        where: {
+            id: organizationId,
+        },
+        data: {
+            status: payload.status,
+        },
+    });
+
+    return updatedOrganization;
+};
+
+
+// delete organization
+
+const deleteOrganization = async (organizationId: string) => {
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    await prisma.organization.update({
+        where: {
+            id: organizationId,
+        },
+        data: {
+            deletedAt: new Date(),
+        },
+    });
+
+    return {
+        ...organization,
+        deletedAt: new Date(),
     };
 };
 
@@ -334,9 +465,90 @@ const getAllOrganizationRequests = async (
 };
 
 
-export const Super_Admin_Services ={
+// get single organization member
+
+const getOrganizationMembers = async (
+    organizationId: string,
+    query: IOrganizationQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    const [members, total] = await prisma.$transaction([
+        prisma.organizationMember.findMany({
+            where: {
+                organizationId,
+            },
+
+            skip,
+            take: limit,
+
+            orderBy: {
+                joinedAt: "asc",
+            },
+
+            select: {
+                id: true,
+                organizationRole: true,
+                joinedAt: true,
+
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.organizationMember.count({
+            where: {
+                organizationId,
+            },
+        }),
+    ]);
+
+    return {
+        organization,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: members,
+    };
+};
+
+
+export const Super_Admin_Services = {
     getAllOrganizationRequests,
     reviewOrganizationRequest,
-    getAllOrganizations
-    
+    getAllOrganizations,
+    getSingleOrganization,
+    updateOrganizationStatus,
+    deleteOrganization,
+    getOrganizationMembers,
 }

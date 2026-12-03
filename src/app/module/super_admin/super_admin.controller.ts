@@ -29,6 +29,67 @@ const getAllOrganizations = catchAsync(
     }
 );
 
+// get single organization
+
+const getSingleOrganization = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result = await Super_Admin_Services.getSingleOrganization(
+            organizationId as string
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization details retrieved successfully",
+            data: result,
+        });
+    }
+);
+
+
+// update organization 
+
+const updateOrganizationStatus = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result =
+            await Super_Admin_Services.updateOrganizationStatus(
+                organizationId as string,
+                req.body
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization status updated successfully",
+            data: result,
+        });
+    }
+);
+
+
+// delete organization
+
+const deleteOrganization = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result = await Super_Admin_Services.deleteOrganization(
+            organizationId as string
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization deleted successfully",
+            data: result,
+        });
+    }
+);
+
 const reviewOrganizationRequest = catchAsync(async (req: Request, res: Response) => {
     const { requestId } = req.params;
     const user = req?.user as RequestWithUser;
@@ -68,9 +129,43 @@ const getAllOrganizationRequests = catchAsync(
     }
 );
 
+// get single organization member
+
+const getOrganizationMembers = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result =
+            await Super_Admin_Services.getOrganizationMembers(
+                organizationId as string,
+                req.query as unknown as IOrganizationQuery
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization members retrieved successfully",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: {
+                organization: result.organization,
+                members: result.data,
+            },
+        });
+    }
+);
+
 export const Super_Admin_Controller = {
     reviewOrganizationRequest,
     getAllOrganizationRequests,
-    getAllOrganizations
+    getAllOrganizations,
+    getSingleOrganization,
+    updateOrganizationStatus,
+    deleteOrganization,
+    getOrganizationMembers
 
 }

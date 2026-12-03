@@ -49,8 +49,47 @@ const getAllOrganizationsSchema = z.object({
 });
 
 
+const getSingleOrganizationSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+});
+
+
+const updateOrganizationStatusSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+
+    body: z.object({
+        status: z.enum(OrganizationStatus),
+    }),
+});
+
+
+const deleteOrganizationSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+});
+
+const getOrganizationMembersSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+
+    query: z.object({
+        page: z.string().optional().default("1"),
+        limit: z.string().optional().default("10"),
+    }),
+});
+
 export const SuperAdminValidation = {
     getAllOrganizationRequestsSchema,
     reviewOrganizationRequestSchema,
     getAllOrganizationsSchema,
+    getSingleOrganizationSchema,
+    updateOrganizationStatusSchema,
+    deleteOrganizationSchema,
+    getOrganizationMembersSchema,
 }
