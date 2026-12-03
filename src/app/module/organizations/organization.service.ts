@@ -1,7 +1,7 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, IQuery } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, IOrganizationRequestQuery, IQuery } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { OrganizationMemberRole, OrganizationRequestStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
@@ -261,7 +261,7 @@ const reviewOrganizationRequest = async (
 
         // REJECTED
         if (payload.action === "REJECTED") {
-        
+
             await tx.organizationRequest.delete({
                 where: {
                     id: requestId,
@@ -283,6 +283,98 @@ const reviewOrganizationRequest = async (
     // }
 
     return result;
+};
+
+
+// super_admin get all requested organizations with filters
+const getAllOrganizationRequests = async (
+    query: IOrganizationRequestQuery
+) => {
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const searchTerm = query.searchTerm?.trim();
+
+    const whereConditions: Prisma.OrganizationRequestWhereInput = {
+        ...(query.status && {
+            status: query.status,
+        }),
+
+        ...(searchTerm && {
+            OR: [
+                {
+                    name: {
+                        contains: searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    slug: {
+                        contains: searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    applicantByUser: {
+                        name: {
+                            contains: searchTerm,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    applicantByUser: {
+                        email: {
+                            contains: searchTerm,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    applicantId: {
+                        contains: searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+            ],
+        }),
+    };
+
+    const [requests, total] = await prisma.$transaction([
+        prisma.organizationRequest.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            include: {
+                applicantByUser: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.organizationRequest.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: requests,
+    };
 };
 
 const createOrganization = async (
@@ -463,6 +555,7 @@ export const OrganizationServices = {
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
+    getAllOrganizationRequests,
     reviewOrganizationRequest
 
 }

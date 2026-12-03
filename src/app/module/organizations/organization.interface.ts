@@ -1,3 +1,4 @@
+import { OrganizationRequestStatus } from "../../../generated/prisma/enums";
 
 export interface ICreateOrganization {
   name: string;
@@ -51,4 +52,13 @@ export interface IOrganizationResponse {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+
+export interface IOrganizationRequestQuery {
+    page?: string;
+    limit?: string;
+    searchTerm?: string;
+    totalPage?:string,
+    status?: OrganizationRequestStatus;
 }

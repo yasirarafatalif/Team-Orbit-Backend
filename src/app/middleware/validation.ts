@@ -7,7 +7,12 @@ import { AppError } from "../utils/AppError";
 
 export const validateRequest = (zodSchema: z.ZodObject) => {
     return catchAsync((req: Request, res: Response, next: NextFunction) => {
-        const payload = req.body ?? {};
+        // const payload = req.body ?? {};
+        const payload = {
+            body: req.body ?? {},
+            params: req.params,
+            query: req.query,
+        };
 
         const result = zodSchema.safeParse(payload);
 

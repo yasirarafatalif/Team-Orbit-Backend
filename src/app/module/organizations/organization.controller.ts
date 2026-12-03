@@ -5,7 +5,7 @@ import { sendResponse } from "../../utils/sendResponse";
 import { OrganizationServices } from './organization.service';
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { AppError } from '../../utils/AppError';
-import { IQuery } from './organization.interface';
+import { IOrganizationRequestQuery, IQuery } from './organization.interface';
 
 
 
@@ -45,6 +45,29 @@ const reviewOrganizationRequest = catchAsync(async (req: Request, res: Response)
 }
 );
 
+// super_admin get all 
+const getAllOrganizationRequests = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationServices.getAllOrganizationRequests(
+                req.query as IOrganizationRequestQuery
+            );
+
+        sendResponse(res, {
+            success: true,
+            statusCode: httpStatus.OK,
+            message: "Organization requests retrieved successfully.",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: result.data,
+        });
+    }
+);
+
 
 
 const createOrganization = catchAsync(async (req: Request, res: Response) => {
@@ -82,7 +105,12 @@ const getMyOrganizations = catchAsync(
             statusCode: httpStatus.OK,
             success: true,
             message: "My Organizations Retrieved Successfully",
-            meta: result.meta,
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPages,
+            },
             data: result.data,
         });
     },
@@ -114,6 +142,7 @@ export const OrganizationController = {
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
+    getAllOrganizationRequests,
     reviewOrganizationRequest
 
 }

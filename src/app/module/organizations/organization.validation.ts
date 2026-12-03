@@ -1,5 +1,6 @@
 
 import { z } from "zod";
+import { OrganizationRequestStatus } from "../../../generated/prisma/enums";
 
 
 const ApplyOrganizationZodSchema = z.object({
@@ -56,8 +57,32 @@ const reviewOrganizationRequestSchema = z.object({
   rejectionReason: z.string().trim().min(5).max(500).optional(),
 });
 
+
+const getAllOrganizationRequestsSchema = z.object({
+  query: z.object({
+    page: z
+      .string()
+      .optional()
+      .default("1"),
+
+    limit: z
+      .string()
+      .optional()
+      .default("10"),
+
+    searchTerm: z
+      .string()
+      .optional(),
+
+    status: z
+      .enum(OrganizationRequestStatus)
+      .optional(),
+  }),
+});
+
 export const OrganizationValidations = {
   CreateOrganizationZodSchema,
   ApplyOrganizationZodSchema,
+  getAllOrganizationRequestsSchema,
   reviewOrganizationRequestSchema
 };

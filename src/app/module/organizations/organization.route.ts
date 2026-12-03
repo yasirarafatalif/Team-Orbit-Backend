@@ -10,6 +10,17 @@ import { upload } from "../../lib/multer";
 const router = Router();
 
 
+
+// super_admin get all Request Organization
+
+router.get(
+  "/super_admin",
+  auth(Role.SUPER_ADMIN),
+  validateRequest(OrganizationValidations.getAllOrganizationRequestsSchema),
+  OrganizationController.getAllOrganizationRequests
+);
+
+
 // apply for organization
 
 router.post(
@@ -18,6 +29,15 @@ router.post(
   upload.single("OrganizationFile"),
   validateRequest(OrganizationValidations.ApplyOrganizationZodSchema),
   OrganizationController.applyForOrganization,
+);
+
+// Create Organization
+router.post(
+  "/create-organizations",
+  auth(Role.ORGANIZATION_OWNER, Role.SUPER_ADMIN),
+  upload.single("OrganizationImage"),
+  validateRequest(OrganizationValidations.CreateOrganizationZodSchema),
+  OrganizationController.createOrganization,
 );
 
 
@@ -30,14 +50,9 @@ router.patch(
 );
 
 
-// Create Organization
-router.post(
-  "/create-organizations",
-  auth(Role.ORGANIZATION_OWNER, Role.SUPER_ADMIN),
-  upload.single("OrganizationImage"),
-  validateRequest(OrganizationValidations.CreateOrganizationZodSchema),
-  OrganizationController.createOrganization,
-);
+
+
+
 
 // Get My Organizations
 router.get(
