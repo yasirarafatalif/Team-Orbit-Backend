@@ -11,7 +11,7 @@ import { IOrganizationRequestQuery, IQuery } from './organization.interface';
 
 const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
 
-    // console.log(req.body)
+    console.log(req.body)
     if (!req.file) {
         throw new AppError(httpStatus.BAD_REQUEST, "File not found.");
     }
@@ -28,6 +28,9 @@ const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
         data: null,
     });
 });
+
+
+// only super-admin can access
 
 const reviewOrganizationRequest = catchAsync(async (req: Request, res: Response) => {
     const { requestId } = req.params;

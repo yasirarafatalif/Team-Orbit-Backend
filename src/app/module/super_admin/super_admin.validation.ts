@@ -1,0 +1,56 @@
+import z from "zod";
+import { OrganizationRequestStatus, OrganizationStatus } from "../../../generated/prisma/enums";
+
+
+const reviewOrganizationRequestSchema = z.object({
+    params: z.object({
+        requestId: z.string().uuid(),
+    }),
+    body: z.object({
+        action: z.enum(["APPROVED", "REJECTED"]),
+        rejectionReason: z.string().trim().min(5).max(500).optional(),
+    }),
+});
+
+const getAllOrganizationRequestsSchema = z.object({
+    query: z.object({
+        page: z
+            .string()
+            .optional()
+            .default("1"),
+
+        limit: z
+            .string()
+            .optional()
+            .default("10"),
+
+        searchTerm: z
+            .string()
+            .optional(),
+
+        status: z
+            .enum(OrganizationRequestStatus)
+            .optional(),
+    }),
+});
+
+const getAllOrganizationsSchema = z.object({
+    query: z.object({
+        page: z.string().optional().default("1"),
+
+        limit: z.string().optional().default("10"),
+
+        searchTerm: z.string().trim().optional(),
+
+        slug: z.string().trim().optional(),
+
+        status: z.enum(OrganizationStatus).optional(),
+    }),
+});
+
+
+export const SuperAdminValidation = {
+    getAllOrganizationRequestsSchema,
+    reviewOrganizationRequestSchema,
+    getAllOrganizationsSchema,
+}

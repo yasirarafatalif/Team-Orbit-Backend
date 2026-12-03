@@ -28,7 +28,7 @@ export const validateRequest = (zodSchema: z.ZodObject) => {
             );
         }
 
-        req.body = result.data;
+        req.body = result.data.body;
 
         next();
     });

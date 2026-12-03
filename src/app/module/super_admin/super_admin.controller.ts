@@ -1,0 +1,76 @@
+import httpStatus from 'http-status';
+import { Request, Response } from "express";
+import { catchAsync } from "../../utils/catchAsync";
+import { RequestWithUser } from "../../middleware/checkAuth";
+import { sendResponse } from '../../utils/sendResponse';
+import { Super_Admin_Services } from './super_admin.service';
+import { IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
+
+// get all organization
+
+const getAllOrganizations = catchAsync(
+    async (req: Request, res: Response) => {
+        const result = await Super_Admin_Services.getAllOrganizations(
+            req.query as unknown as IOrganizationQuery
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organizations retrieved successfully",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: result.data,
+        });
+    }
+);
+
+const reviewOrganizationRequest = catchAsync(async (req: Request, res: Response) => {
+    const { requestId } = req.params;
+    const user = req?.user as RequestWithUser;
+    const payload = req?.body;
+
+    const result = await Super_Admin_Services.reviewOrganizationRequest(requestId as string, payload, user);
+
+    sendResponse(res, {
+        success: true,
+        statusCode: httpStatus.OK,
+        message: "Organization request approved successfully.",
+        data: result,
+    });
+}
+);
+
+// super_admin get all 
+const getAllOrganizationRequests = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await Super_Admin_Services.getAllOrganizationRequests(
+                req.query as IOrganizationRequestQuery
+            );
+
+        sendResponse(res, {
+            success: true,
+            statusCode: httpStatus.OK,
+            message: "Organization requests retrieved successfully.",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: result.data,
+        });
+    }
+);
+
+export const Super_Admin_Controller = {
+    reviewOrganizationRequest,
+    getAllOrganizationRequests,
+    getAllOrganizations
+
+}
