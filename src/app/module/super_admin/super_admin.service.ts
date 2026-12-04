@@ -1,5 +1,5 @@
 import httpStatus from 'http-status';
-import { OrganizationMemberRole, OrganizationRequestStatus, Prisma } from "../../../generated/prisma/client";
+import { OrganizationMemberRole, OrganizationRequestStatus, Prisma, Role } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
@@ -338,6 +338,15 @@ const reviewOrganizationRequest = async (
                     id: requestId,
                 }
             });
+
+            await tx.user.update({
+                where: {
+                    id: request.applicantId
+                },
+                data: {
+                    role: Role.ORGANIZATION_OWNER
+                }
+            })
 
             return {
                 action: "APPROVED",

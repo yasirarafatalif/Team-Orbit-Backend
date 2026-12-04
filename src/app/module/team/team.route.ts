@@ -1,0 +1,35 @@
+import { Router } from "express";
+import { TeamController } from "./team.controller";
+import { TeamValidation } from "./team.validation";
+import { validateRequest } from "../../middleware/validation";
+import { auth } from "../../middleware/checkAuth";
+import { Role } from "../../../generated/prisma/enums";
+
+const router = Router();
+
+
+// Create Team
+router.post(
+    "/organizations/:organizationId/create-team",
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER),
+    validateRequest(TeamValidation.createTeamSchema),
+    TeamController.createTeam
+);
+
+// Get All Teams
+router.get(
+    "/organizations/:organizationId/teams",
+    auth(),
+    validateRequest(TeamValidation.getAllTeamsSchema),
+    TeamController.getAllTeams
+);
+
+// Get Team Details
+router.get(
+    "/:teamId",
+    auth(),
+    validateRequest(TeamValidation.getTeamDetailsSchema),
+    TeamController.getTeamDetails
+);
+
+export const TeamRoutes = router;

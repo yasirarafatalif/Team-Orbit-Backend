@@ -41,6 +41,7 @@ router.post(
 );
 
 
+
 // super_admin organization approval route
 router.patch(
   "/:requestId/review",
@@ -68,7 +69,7 @@ router.get(
 
 // Get Single Organization
 router.get(
-  "/:organizationId",
+  "/my-organizations/:organizationId",
   auth(
     Role.ORGANIZATION_OWNER,
     Role.ORGANIZATION_ADMIN,

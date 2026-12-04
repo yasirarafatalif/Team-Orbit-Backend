@@ -28,6 +28,11 @@ model User {
   OrganizationRequestReviewer Organization[]       @relation("OrganizationRequestReviewer")
   organizationMember          OrganizationMember[]
 
+
+  // teams 
+
+  teamsMembers TeamMember[]
+
   @@unique([email])
   @@map("users")
 }

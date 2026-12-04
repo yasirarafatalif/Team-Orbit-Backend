@@ -66,3 +66,9 @@ enum OrganizationRequestStatus {
   APPROVED
   REJECTED
 }
+
+enum TeamRole {
+  TEAM_ADMIN
+  TEAM_LEAD
+  TEAM_MEMBER
+}

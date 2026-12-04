@@ -9,6 +9,7 @@ import { AuthRoutes } from './app/module/auth/auth.route'
 import { UserRoutes } from './app/module/user/user.route'
 import { OrganizationRoutes } from './app/module/organizations/organization.route'
 import { SuperAdminRoutes } from './app/module/super_admin/super_admin.route'
+import { TeamRoutes } from './app/module/team/team.route'
 
 const app: Application = express()
 
@@ -30,6 +31,7 @@ app.use('/api/v1/auth', AuthRoutes)
 app.use('/api/v1/user', UserRoutes)
 app.use('/api/v1/organization-requests', OrganizationRoutes)
 app.use('/api/v1/super_admin', SuperAdminRoutes)
+app.use('/api/v1/team', TeamRoutes)
 
 // Basic route
 app.get('/', async (req: Request, res: Response) => {

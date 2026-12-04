@@ -1,18 +1,23 @@
-
 model Team {
   id             String  @id @default(uuid())
   name           String
+  slug           String
   description    String?
   organizationId String
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  organization Organization @relation( fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-//   members  TeamMember[]
-//   projects ProjectTeam[]
+  members  TeamMember[]
+  // projects Project[]
+
+  createdBy String?
+  updatedBy String?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
+  @@unique([organizationId, slug])
   @@index([organizationId])
+  @@index([organizationId, deletedAt])
 }
