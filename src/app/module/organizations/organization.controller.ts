@@ -211,6 +211,29 @@ const getSingleOrganizationInvitation = catchAsync(
 );
 
 
+const respondOrganizationInvitation = catchAsync(
+    async (req: Request, res: Response) => {
+        const payload = req?.body;
+        const user = req?.user;
+        const result =
+            await OrganizationServices.respondOrganizationInvitation(
+                payload,
+                user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message:
+                result.action === "ACCEPTED"
+                    ? "Organization invitation accepted successfully"
+                    : "Organization invitation declined successfully",
+            data: result,
+        });
+    }
+);
+
+
 export const OrganizationController = {
     applyForOrganization,
     createOrganization,
@@ -219,6 +242,7 @@ export const OrganizationController = {
     getAllOrganizationRequests,
     createOrganizationInvitation,
     reviewOrganizationRequest,
+    respondOrganizationInvitation,
     getSingleOrganizationInvitation,
     getOrganizationInvitations
 

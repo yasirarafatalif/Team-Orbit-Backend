@@ -128,6 +128,14 @@ const getSingleOrganizationInvitationSchema = z.object({
 });
 
 
+const respondOrganizationInvitationSchema = z.object({
+  body: z.object({
+    token: z.string().min(1, "Invitation token is required"),
+    action: z.enum(["ACCEPTED", "DECLINED"]),
+  }),
+});
+
+
 export const OrganizationValidations = {
   CreateOrganizationZodSchema,
   ApplyOrganizationZodSchema,
@@ -135,5 +143,6 @@ export const OrganizationValidations = {
   reviewOrganizationRequestSchema,
   createOrganizationInvitationSchema,
   getOrganizationInvitationsSchema,
+  respondOrganizationInvitationSchema,
   getSingleOrganizationInvitationSchema
 };

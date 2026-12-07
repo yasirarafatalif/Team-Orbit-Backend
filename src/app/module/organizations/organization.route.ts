@@ -51,10 +51,6 @@ router.patch(
 );
 
 
-
-
-
-
 // Get My Organizations
 router.get(
   "/my-organizations",
@@ -94,12 +90,24 @@ router.post(
 );
 
 router.get(
-  "/:organizationId/invitations/:invitationId",
+  "/:organizationId/my-invitations/:invitationId",
   auth(),
   validateRequest(
     OrganizationValidations.getSingleOrganizationInvitationSchema
   ),
   OrganizationController.getSingleOrganizationInvitation
+);
+
+
+router.patch(
+  "/:organizationId/my-invitations/:invitationId/respond",
+
+  // in future role access update
+  auth(),
+  validateRequest(
+    OrganizationValidations.respondOrganizationInvitationSchema
+  ),
+  OrganizationController.respondOrganizationInvitation
 );
 
 //Update Organization

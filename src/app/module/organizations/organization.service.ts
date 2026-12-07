@@ -1,12 +1,13 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationRequestQuery, IQuery } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationRequestQuery, IQuery, IRespondOrganizationInvitation } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 
 
 const applyForOrganization = async (
@@ -697,11 +698,12 @@ const createOrganizationInvitation = async (
     }
 
     // Generate secure invitation token
-    // const invitationToken = randomBytes(32).toString("hex");
+    const invitationToken = randomBytes(32).toString("hex");
 
-    // const tokenHash = createHash("sha256")
-    //     .update(invitationToken)
-    //     .digest("hex");
+    const tokenHash = createHash("sha256")
+        .update(invitationToken)
+        .digest("hex");
+    console.log("create", tokenHash);
 
     const expiresAt = new Date(
         Date.now() + 7 * 24 * 60 * 60 * 1000
@@ -713,7 +715,7 @@ const createOrganizationInvitation = async (
             organizationId,
             email,
             organizationRole: payload.organizationRole,
-            // tokenHash,
+            tokenHash,
             invitedById: user.userId,
             expiresAt,
         },
@@ -755,6 +757,157 @@ const createOrganizationInvitation = async (
     return invitation;
 };
 
+
+
+const respondOrganizationInvitation = async (
+    payload: IRespondOrganizationInvitation,
+    user: RequestWithUser
+) => {
+    console.log("payload", payload.token)
+    if (!payload.token) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Token not found."
+        );
+
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+        // Find logged-in user
+        const currentUser = await tx.user.findUnique({
+            where: { id: user.userId },
+        });
+
+        if (!currentUser) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "User not found."
+            );
+        }
+        if (!currentUser?.email) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "User account or email not found"
+            );
+        }
+
+        if (currentUser.status === "BLOCKED") {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Your account has been blocked. Please contact support."
+            );
+        }
+
+        if (!currentUser.emailVerified) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Your email is not verified. Please verify your email first."
+            );
+        }
+
+        if (currentUser.isDeleted || currentUser.status === "DELETED") {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Your account has been deleted. Please contact support."
+            );
+        }
+
+
+        //  Find invitation using hashed token
+        const invitation = await tx.organizationInvitation.findUnique({
+            where: { tokenHash: payload.token },
+            select: {
+                id: true,
+                email: true,
+                organizationId: true,
+                organizationRole: true,
+                status: true,
+                expiresAt: true,
+            },
+        });
+
+        if (!invitation) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Invalid invitation token"
+            );
+        }
+
+        // Verify invitation status
+        if (invitation.status !== "PENDING") {
+            throw new AppError(
+                httpStatus.CONFLICT,
+                "This invitation has already been responded to"
+            );
+        }
+
+        //  Verify expiration
+        if (invitation.expiresAt <= new Date()) {
+            throw new AppError(
+                httpStatus.GONE,
+                "Invitation has expired"
+            );
+        }
+
+        // Verify recipient email
+        if (
+            currentUser.email.trim().toLowerCase() !==
+            invitation.email.trim().toLowerCase()
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "This invitation belongs to another email address"
+            );
+        }
+        //  Create organization membership only when accepted
+        let membership = null;
+
+        if (payload.action === "ACCEPTED") {
+            membership = await tx.organizationMember.create({
+                data: {
+                    organizationId: invitation.organizationId,
+                    userId: currentUser.id,
+                    organizationRole: invitation.organizationRole,
+                },
+                select: {
+                    id: true,
+                    organizationId: true,
+                    userId: true,
+                    organizationRole: true,
+                    joinedAt: true,
+                },
+            });
+            await tx.organizationInvitation.delete(
+                {
+                    where: {
+                        id: invitation.id
+                    }
+                }
+            );
+            await tx.user.update(
+                {
+                    where: {
+                        id: currentUser.id
+                    },
+                    data: {
+                        role: Role.MEMBER
+                    }
+                }
+            );
+
+        }
+
+
+
+        return {
+            action: payload.action,
+            invitationId: invitation.id,
+            membership,
+        };
+    });
+
+    return result;
+};
 
 
 
@@ -921,39 +1074,39 @@ const getSingleOrganizationInvitation = async (
 
     // Find invitation inside this organization
     const invitation = await prisma.organizationInvitation.findFirst({
-            where: {
-                id: invitationId,
-                organizationId,
-            },
-            select: {
-                id: true,
-                email: true,
-                organizationRole: true,
-                status: true,
-                expiresAt: true,
-                acceptedAt: true,
-                createdAt: true,
-                updatedAt: true,
+        where: {
+            id: invitationId,
+            organizationId,
+        },
+        select: {
+            id: true,
+            email: true,
+            organizationRole: true,
+            status: true,
+            expiresAt: true,
+            acceptedAt: true,
+            createdAt: true,
+            updatedAt: true,
 
-                organization: {
-                    select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        logoUrl: true,
-                    },
-                },
-
-                invitedBy: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        imageUrl: true,
-                    },
+            organization: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    logoUrl: true,
                 },
             },
-        });
+
+            invitedBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                },
+            },
+        },
+    });
 
     if (!invitation) {
         throw new AppError(
@@ -969,6 +1122,10 @@ const getSingleOrganizationInvitation = async (
 
 
 
+
+
+
+
 export const OrganizationServices = {
     applyForOrganization,
     createOrganization,
@@ -978,6 +1135,7 @@ export const OrganizationServices = {
     getAllOrganizationRequests,
     reviewOrganizationRequest,
     createOrganizationInvitation,
-    getSingleOrganizationInvitation
+    getSingleOrganizationInvitation,
+    respondOrganizationInvitation
 
 }
