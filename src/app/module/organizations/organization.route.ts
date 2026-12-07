@@ -80,13 +80,36 @@ router.get(
   OrganizationController.getSingleOrganization,
 );
 
-// Update Organization
+router.get(
+  "/:organizationId/my-invitations",
+  auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER,),
+  validateRequest(OrganizationValidations.getOrganizationInvitationsSchema),
+  OrganizationController.getOrganizationInvitations
+);
+router.post(
+  "/:organizationId/invitations",
+  auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
+  validateRequest(OrganizationValidations.createOrganizationInvitationSchema),
+  OrganizationController.createOrganizationInvitation
+);
+
+router.get(
+  "/:organizationId/invitations/:invitationId",
+  auth(),
+  validateRequest(
+    OrganizationValidations.getSingleOrganizationInvitationSchema
+  ),
+  OrganizationController.getSingleOrganizationInvitation
+);
+
+//Update Organization
 router.patch(
   "/:organizationId",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
   //   validateRequest(OrganizationValidations.UpdateOrganizationZodSchema),
   //   OrganizationController.updateOrganization,
 );
+
 
 // Update Organization Status
 router.patch(

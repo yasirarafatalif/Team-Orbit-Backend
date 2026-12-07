@@ -139,12 +139,87 @@ const getSingleOrganization = catchAsync(
     },
 );
 
+
+
+const createOrganizationInvitation = catchAsync(
+    async (req, res) => {
+        const { organizationId } = req.params;
+
+        const result =
+            await OrganizationServices.createOrganizationInvitation(
+                organizationId as string,
+                req.body,
+                req.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.CREATED,
+            success: true,
+            message: "Organization invitation sent successfully",
+            data: result,
+        });
+    }
+);
+
+const getOrganizationInvitations = catchAsync(
+    async (req, res) => {
+        const { organizationId } = req.params;
+        const user = req?.user as RequestWithUser;
+        const query = req.query as IQuery;
+
+        const result =
+            await OrganizationServices.getOrganizationInvitations(
+                organizationId as string,
+                query,
+                user,
+
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization invitations retrieved successfully",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: result.data,
+        });
+    }
+);
+
+const getSingleOrganizationInvitation = catchAsync(
+    async (req, res) => {
+        const { organizationId, invitationId } = req.params;
+
+        const result =
+            await OrganizationServices.getSingleOrganizationInvitation(
+                organizationId as string,
+                invitationId as string,
+                req.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization invitation retrieved successfully",
+            data: result,
+        });
+    }
+);
+
+
 export const OrganizationController = {
     applyForOrganization,
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
     getAllOrganizationRequests,
-    reviewOrganizationRequest
+    createOrganizationInvitation,
+    reviewOrganizationRequest,
+    getSingleOrganizationInvitation,
+    getOrganizationInvitations
 
 }

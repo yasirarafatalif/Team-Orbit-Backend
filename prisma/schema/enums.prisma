@@ -72,3 +72,11 @@ enum TeamRole {
   TEAM_LEAD
   TEAM_MEMBER
 }
+
+enum OrganizationInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}

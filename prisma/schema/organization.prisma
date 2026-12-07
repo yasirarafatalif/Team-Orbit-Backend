@@ -20,6 +20,8 @@ model Organization {
     projects Project[]
     teams    Team[]
 
+    invitations OrganizationInvitation[] @relation("OrganizationInvitation")
+
     // organizationRequest OrganizationRequest?
 
     createdAt DateTime  @default(now())

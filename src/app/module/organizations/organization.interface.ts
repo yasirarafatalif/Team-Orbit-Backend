@@ -38,6 +38,7 @@ export interface IQuery {
   sortBy?: string;
   sortOrder?: "asc" | "desc";
   searchTerm?: string;
+  status?: string
 }
 
 export interface IOrganizationResponse {
@@ -56,9 +57,15 @@ export interface IOrganizationResponse {
 
 
 export interface IOrganizationRequestQuery {
-    page?: string;
-    limit?: string;
-    searchTerm?: string;
-    totalPage?:string,
-    status?: OrganizationRequestStatus;
+  page?: string;
+  limit?: string;
+  searchTerm?: string;
+  totalPage?: string,
+  status?: OrganizationRequestStatus;
+}
+
+
+export interface ICreateOrganizationInvitation {
+  email: string;
+  organizationRole: "MEMBER" | "MANAGER";
 }

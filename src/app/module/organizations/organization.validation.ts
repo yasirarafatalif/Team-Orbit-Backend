@@ -1,6 +1,6 @@
 
 import { z } from "zod";
-import { OrganizationRequestStatus } from "../../../generated/prisma/enums";
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationRequestStatus } from "../../../generated/prisma/enums";
 
 // Apply Organization
 const ApplyOrganizationZodSchema = z.object({
@@ -89,9 +89,51 @@ const getAllOrganizationRequestsSchema = z.object({
   }),
 });
 
+
+const createOrganizationInvitationSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+  }),
+  body: z.object({
+    email: z.string().email("Invalid email address"),
+    organizationRole: z.enum([OrganizationMemberRole.MANAGER, OrganizationMemberRole.MEMBER]),
+  }),
+});
+
+const getOrganizationInvitationsSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+  }),
+  query: z.object({
+    page: z.string().optional(),
+    limit: z.string().optional(),
+    status: z
+      .enum([
+        "PENDING",
+        "ACCEPTED",
+        "DECLINED",
+        "EXPIRED",
+        "CANCELLED",
+      ])
+      .optional(),
+    searchTerm: z.string().optional(),
+  }),
+});
+
+const getSingleOrganizationInvitationSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+    invitationId: z.string().uuid("Invalid invitation ID"),
+  }),
+});
+
+
 export const OrganizationValidations = {
   CreateOrganizationZodSchema,
   ApplyOrganizationZodSchema,
   getAllOrganizationRequestsSchema,
   reviewOrganizationRequestSchema,
+  createOrganizationInvitationSchema,
+  getOrganizationInvitationsSchema,
+  getSingleOrganizationInvitationSchema
 };

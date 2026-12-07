@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TeamRole } from "../../../generated/prisma/enums";
 
 const createTeamSchema = z.object({
     params: z.object({
@@ -53,8 +54,32 @@ const getTeamDetailsSchema = z.object({
     }),
 });
 
+
+const getTeamMembersSchema = z.object({
+    params: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+    }),
+
+    query: z.object({
+        page: z.string().optional(),
+        limit: z.string().optional(),
+
+        searchTerm: z.string().optional(),
+
+        teamRole: z
+            .enum(TeamRole)
+            .optional(),
+
+        sortOrder: z
+            .enum(["asc", "desc"])
+            .optional(),
+    }),
+});
+
+
 export const TeamValidation = {
     createTeamSchema,
     getAllTeamsSchema,
     getTeamDetailsSchema,
+    getTeamMembersSchema
 };

@@ -1,0 +1,25 @@
+model OrganizationInvitation {
+  id               String                 @id @default(uuid())
+  email            String
+  organizationRole OrganizationMemberRole @default(MEMBER)
+
+  // tokenHash String                       @unique
+  status OrganizationInvitationStatus @default(PENDING)
+
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizationId String
+  organization Organization @relation("OrganizationInvitation", fields: [organizationId], references: [id], onDelete: Cascade)
+
+  invitedBy User @relation("OrganizationInvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status])
+  @@index([email, status])
+  @@index([invitedById])
+  @@index([expiresAt])
+}

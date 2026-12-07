@@ -1,7 +1,7 @@
 import httpStatus from "http-status";
 import { OrganizationMemberRole, Prisma, TeamRole } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
-import { ICreateTeam, ITeamQuery } from "./team.interface";
+import { ICreateTeam, ITeamMemberQuery, ITeamQuery } from "./team.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 
@@ -198,7 +198,7 @@ const getTeamDetails = async (
                 deletedAt: null,
             },
         },
-        omit:{
+        omit: {
             deletedAt: true
         },
         include: {
@@ -294,8 +294,124 @@ const getTeamDetails = async (
 
 };
 
+
+const getTeamMembers = async (
+    teamId: string,
+    query: ITeamMemberQuery,
+
+) => {
+    // Pagination
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(
+        100,
+        Math.max(1, Number(query.limit) || 10)
+    );
+
+    const skip = (page - 1) * limit;
+
+    const searchTerm = query.searchTerm?.trim();
+
+    const sortOrder = query.sortOrder || "asc";
+
+    // 1. Check Team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: teamId,
+            deletedAt: null,
+            organization: {
+                deletedAt: null,
+            },
+        },
+        select: {
+            id: true,
+            name: true,
+            organizationId: true,
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    // 3. Search and Filter Conditions
+    const whereConditions: Prisma.TeamMemberWhereInput = {
+        teamId,
+
+        ...(query.teamRole && {
+            teamRole: query.teamRole,
+        }),
+
+        ...(searchTerm && {
+            user: {
+                OR: [
+                    {
+                        name: {
+                            contains: searchTerm,
+                            mode: "insensitive",
+                        },
+                    },
+                    {
+                        email: {
+                            contains: searchTerm,
+                            mode: "insensitive",
+                        },
+                    },
+                ],
+            },
+        }),
+    };
+
+    // 4. Get Members and Count
+    const [members, total] = await prisma.$transaction([
+        prisma.teamMember.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+
+            orderBy: {
+                joinedAt: sortOrder,
+            },
+
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.teamMember.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        team: {
+            id: team.id,
+            name: team.name,
+        },
+
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+
+        data: members,
+    };
+};
+
 export const TeamService = {
     createTeam,
     getAllTeams,
     getTeamDetails,
+    getTeamMembers
 };

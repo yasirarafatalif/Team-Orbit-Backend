@@ -1,3 +1,5 @@
+import { TeamRole } from "../../../generated/prisma/enums";
+
 export interface ICreateTeam {
     name: string;
     slug: string;
@@ -13,5 +15,13 @@ export interface ITeamQuery {
     limit?: string;
     searchTerm?: string;
     sortBy?: "name" | "createdAt";
+    sortOrder?: "asc" | "desc";
+}
+
+export interface ITeamMemberQuery {
+    page?: string;
+    limit?: string;
+    searchTerm?: string;
+    teamRole?: TeamRole;
     sortOrder?: "asc" | "desc";
 }

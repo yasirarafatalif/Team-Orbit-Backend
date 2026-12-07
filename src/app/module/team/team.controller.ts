@@ -66,8 +66,35 @@ const getTeamDetails = catchAsync(async (req, res) => {
     });
 });
 
+
+const getTeamMembers = catchAsync(async (req, res) => {
+    const { teamId } = req.params;
+
+    const result = await TeamService.getTeamMembers(
+        teamId as string,
+        req.query,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Team members retrieved successfully",
+         meta: {
+            page: result.meta.page,
+            limit: result.meta.limit,
+            total: result.meta.total,
+            totalPages: result.meta.totalPage,
+        },
+        data: {
+            team: result.team,
+            members: result.data,
+        },
+    });
+});
+
 export const TeamController = {
     createTeam,
     getAllTeams,
     getTeamDetails,
+    getTeamMembers
 };

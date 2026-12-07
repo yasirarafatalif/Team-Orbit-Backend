@@ -24,11 +24,10 @@ model User {
   reviewedOrganizationRequests OrganizationRequest[]
 
   // organizations relations 
-  createdOrganizations        Organization[]       @relation("CreatedOrganizations")
-  OrganizationRequestReviewer Organization[]       @relation("OrganizationRequestReviewer")
+  createdOrganizations        Organization[]           @relation("CreatedOrganizations")
+  OrganizationRequestReviewer Organization[]           @relation("OrganizationRequestReviewer")
   organizationMember          OrganizationMember[]
-
-
+  sentOrganizationInvitations OrganizationInvitation[] @relation("OrganizationInvitationSender")
   // teams 
 
   teamsMembers TeamMember[]

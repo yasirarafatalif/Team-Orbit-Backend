@@ -32,4 +32,12 @@ router.get(
     TeamController.getTeamDetails
 );
 
+// Get Team Members
+router.get(
+    "/:teamId/members",
+    auth(),
+    validateRequest(TeamValidation.getTeamMembersSchema),
+    TeamController.getTeamMembers
+);
+
 export const TeamRoutes = router;

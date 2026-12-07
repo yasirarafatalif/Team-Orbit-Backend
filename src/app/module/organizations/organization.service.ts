@@ -1,9 +1,9 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, IOrganizationRequestQuery, IQuery } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationRequestQuery, IQuery } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
-import { OrganizationMemberRole, OrganizationRequestStatus, Role } from '../../../generated/prisma/enums';
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
@@ -548,6 +548,425 @@ const getSingleOrganization = async (
 };
 
 
+const createOrganizationInvitation = async (
+    organizationId: string,
+    payload: ICreateOrganizationInvitation,
+    user: RequestWithUser
+) => {
+    const email = payload.email.trim().toLowerCase();
+
+    // Find active organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            status: true
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+    if (organization.status === OrganizationStatus.SUSPENDED) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization is suspended."
+        );
+    }
+
+    // Verify requester organization membership
+    const requesterMembership = await prisma.organizationMember.findFirst({
+        where: {
+            organizationId,
+            userId: user.userId,
+        },
+        select: {
+            organizationRole: true,
+        },
+    });
+
+
+    if (!requesterMembership) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "You are not a member of this organization"
+        );
+    }
+
+    // Only Owner and Admin can invite
+    const allowedRoles: OrganizationMemberRole[] = [
+        OrganizationMemberRole.ORGANIZATION_OWNER,
+        OrganizationMemberRole.ORGANIZATION_ADMIN,
+    ];
+
+    if (
+        !allowedRoles.includes(
+            requesterMembership.organizationRole
+        )
+    ) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "You don't have permission to invite members"
+        );
+    }
+
+    //  Prevent assigning privileged roles
+    if (
+        !["MEMBER", "MANAGER"].includes(payload.organizationRole)
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Invalid organization role for invitation"
+        );
+    }
+
+    // Prevent inviting yourself
+    const requester = await prisma.user.findUnique({
+        where: {
+            id: user.userId,
+        },
+        select: {
+            email: true,
+        },
+    });
+
+    if (requester?.email?.toLowerCase() === email) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "You cannot invite yourself"
+        );
+    }
+
+    // Check whether target email is already an organization member
+    const existingMember = await prisma.organizationMember.findFirst({
+        where: {
+            organizationId,
+            user: {
+                email: {
+                    equals: email,
+                    mode: "insensitive",
+                },
+            },
+        },
+    });
+
+    if (existingMember) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "This user is already a member of the organization"
+        );
+    }
+
+    //  Check existing pending invitation
+    const existingInvitation = await prisma.organizationInvitation.findFirst({
+        where: {
+            organizationId,
+            email,
+            status: OrganizationInvitationStatus.PENDING,
+        },
+    });
+
+    if (existingInvitation) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "A pending invitation already exists for this email"
+        );
+        // if (existingInvitation.expiresAt > new Date()) {
+        //     throw new AppError(
+        //         httpStatus.CONFLICT,
+        //         "A pending invitation already exists for this email"
+        //     );
+        // }
+
+        // // Expired pending invitation update
+        // await prisma.organizationInvitation.update({
+        //     where: {
+        //         id: existingInvitation.id,
+        //     },
+        //     data: {
+        //         status: OrganizationInvitationStatus.EXPIRED,
+        //     },
+        // });
+    }
+
+    // Generate secure invitation token
+    // const invitationToken = randomBytes(32).toString("hex");
+
+    // const tokenHash = createHash("sha256")
+    //     .update(invitationToken)
+    //     .digest("hex");
+
+    const expiresAt = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000
+    );
+
+    //  Create invitation
+    const invitation = await prisma.organizationInvitation.create({
+        data: {
+            organizationId,
+            email,
+            organizationRole: payload.organizationRole,
+            // tokenHash,
+            invitedById: user.userId,
+            expiresAt,
+        },
+        select: {
+            id: true,
+            email: true,
+            organizationRole: true,
+            status: true,
+            expiresAt: true,
+            createdAt: true,
+        },
+    });
+
+    //  Build invitation link
+    // const frontendUrl = process.env.FRONTEND_URL;
+
+    // if (!frontendUrl) {
+    //     throw new AppError(
+    //         httpStatus.INTERNAL_SERVER_ERROR,
+    //         "Frontend URL is not configured"
+    //     );
+    // }
+
+    // const invitationLink =
+    //     `${frontendUrl}/accept-invitation?token=${invitationToken}`;
+
+    // // 11. Send invitation email
+    // await sendEmail({
+    //     to: email,
+    //     subject: `Invitation to join ${organization.name}`,
+    //     html: `
+    //   <h2>You are invited to join ${organization.name}</h2>
+    //   <p>You have been invited as a ${payload.organizationRole}.</p>
+    //   <p>This invitation expires in 7 days.</p>
+    //   <a href="${invitationLink}">Accept Invitation</a>
+    // `,
+    // });
+
+    return invitation;
+};
+
+
+
+
+
+
+const getOrganizationInvitations = async (
+    organizationId: string,
+    query: IQuery,
+    user: RequestWithUser
+) => {
+    // Verify organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    // Verify requester membership
+    const requesterMembership = await prisma.organizationMember.findFirst({
+        where: {
+            organizationId,
+            userId: user.userId,
+        },
+        select: {
+            organizationRole: true,
+        },
+    });
+
+    if (!requesterMembership) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "You are not a member of this organization"
+        );
+    }
+
+    // Only Owner and Admin can view invitations
+    const allowedRoles: OrganizationMemberRole[] = [
+        OrganizationMemberRole.ORGANIZATION_OWNER,
+        OrganizationMemberRole.ORGANIZATION_ADMIN,
+        OrganizationMemberRole.MEMBER,
+    ];
+
+    if (
+        !allowedRoles.includes(
+            requesterMembership.organizationRole
+        )
+    ) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "You don't have permission to view organization invitations"
+        );
+    }
+
+    // Pagination
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(
+        100,
+        Math.max(1, Number(query.limit) || 10)
+    );
+    const skip = (page - 1) * limit;
+
+    // Build filters
+    const where = {
+        organizationId,
+
+        ...(query.status && {
+            status: query.status as OrganizationInvitationStatus,
+        }),
+
+        ...(query.searchTerm && {
+            email: {
+                contains: query.searchTerm.trim(),
+                mode: "insensitive" as const,
+            },
+        }),
+    };
+
+    // Fetch invitations and count
+    const [invitations, total] = await prisma.$transaction([
+        prisma.organizationInvitation.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            select: {
+                id: true,
+                email: true,
+                organizationRole: true,
+                status: true,
+                expiresAt: true,
+                acceptedAt: true,
+                createdAt: true,
+
+                invitedBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.organizationInvitation.count({
+            where,
+        }),
+    ]);
+
+    // Return result
+    return {
+        organization,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: invitations,
+    };
+};
+
+
+
+const getSingleOrganizationInvitation = async (
+    organizationId: string,
+    invitationId: string,
+    user: RequestWithUser
+) => {
+    // Verify organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    };
+
+    // Find invitation inside this organization
+    const invitation = await prisma.organizationInvitation.findFirst({
+            where: {
+                id: invitationId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                email: true,
+                organizationRole: true,
+                status: true,
+                expiresAt: true,
+                acceptedAt: true,
+                createdAt: true,
+                updatedAt: true,
+
+                organization: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        logoUrl: true,
+                    },
+                },
+
+                invitedBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        });
+
+    if (!invitation) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization invitation not found"
+        );
+    }
+
+    return invitation;
+};
+
+
+
 
 
 export const OrganizationServices = {
@@ -555,7 +974,10 @@ export const OrganizationServices = {
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
+    getOrganizationInvitations,
     getAllOrganizationRequests,
-    reviewOrganizationRequest
+    reviewOrganizationRequest,
+    createOrganizationInvitation,
+    getSingleOrganizationInvitation
 
 }
