@@ -25,7 +25,7 @@ router.get(
 
 router.post(
   "/apply-for-organization",
-  auth(Role.GUEST, Role.SUPER_ADMIN),
+  auth(Role.GUEST, Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
   upload.single("OrganizationFile"),
   validateRequest(OrganizationValidations.ApplyOrganizationZodSchema),
   OrganizationController.applyForOrganization,
@@ -76,14 +76,63 @@ router.get(
   OrganizationController.getSingleOrganization,
 );
 
+
+
+// get all members in organizations
+router.get(
+  "/organizations/:organizationId/members",
+  auth(
+    Role.MANAGER,
+    Role.ORGANIZATION_ADMIN,
+    Role.ORGANIZATION_OWNER,
+    Role.SUPER_ADMIN
+  ),
+  validateRequest(
+    OrganizationValidations.getOrganizationMembersSchema
+  ),
+  OrganizationController.getOrganizationMembers
+);
+
+// get single members in organizations
+router.get(
+  "/organizations/:organizationId/members/:memberId",
+  auth(
+    Role.MANAGER,
+    Role.ORGANIZATION_ADMIN,
+    Role.ORGANIZATION_OWNER,
+    Role.SUPER_ADMIN
+  ),
+  validateRequest(
+    OrganizationValidations.getSingleOrganizationMemberSchema
+  ),
+  OrganizationController.getSingleOrganizationMember
+);
+
+
+// update single organizations member status and role
+router.patch(
+  "/organizations/:organizationId/members/:memberId",
+  auth(
+    Role.MANAGER,
+    Role.ORGANIZATION_ADMIN,
+    Role.ORGANIZATION_OWNER,
+    Role.SUPER_ADMIN
+  ),
+  validateRequest(
+    OrganizationValidations.updateOrganizationMemberSchema
+  ),
+  OrganizationController.updateOrganizationMemberStatus
+);
+
 router.get(
   "/:organizationId/my-invitations",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER,),
   validateRequest(OrganizationValidations.getOrganizationInvitationsSchema),
   OrganizationController.getOrganizationInvitations
 );
+
 router.post(
-  "/:organizationId/invitations",
+  "/organizations/:organizationId/invitations",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
   validateRequest(OrganizationValidations.createOrganizationInvitationSchema),
   OrganizationController.createOrganizationInvitation
@@ -98,9 +147,8 @@ router.get(
   OrganizationController.getSingleOrganizationInvitation
 );
 
-
 router.patch(
-  "/:organizationId/my-invitations/:invitationId/respond",
+  "/:organizationId/invitations/:invitationId/respond",
 
   // in future role access update
   auth(),

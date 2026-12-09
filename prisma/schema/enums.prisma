@@ -80,3 +80,9 @@ enum OrganizationInvitationStatus {
   EXPIRED
   CANCELLED
 }
+
+enum OrganizationMemberStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}

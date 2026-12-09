@@ -1,9 +1,9 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationRequestQuery, IQuery, IRespondOrganizationInvitation } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery, IRespondOrganizationInvitation, IUpdateOrganizationMemberStatus } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
-import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
@@ -1118,6 +1118,432 @@ const getSingleOrganizationInvitation = async (
     return invitation;
 };
 
+// get all members in organizations
+const getOrganizationMembers = async (
+    organizationId: string,
+    query: IOrganizationMemberQuery,
+    user: RequestWithUser
+) => {
+    const page = Math.max(Number(query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100);
+    const skip = (page - 1) * limit;
+
+    // user status check
+
+
+    // Check organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+            status: OrganizationMemberStatus.ACTIVE,
+        }
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found."
+        );
+    };
+    if (organization.status !== OrganizationStatus.ACTIVE) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not active."
+        );
+    };
+
+    // Check requester membership
+    const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+    if (!isSuperAdmin) {
+        const requesterMembership =
+            await prisma.organizationMember.findFirst({
+                where: {
+                    organizationId: organization.id,
+                    userId: user.userId
+                },
+            });
+
+        if (!requesterMembership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not a member of this organization."
+            );
+        }
+
+        if (
+            requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Your organization membership is suspended."
+            );
+        }
+    }
+
+    // 3. Build filters
+    const where = {
+        organizationId,
+
+        ...(query.organizationRole && {
+            organizationRole: query.organizationRole,
+        }),
+
+        ...(query.status && {
+            status: query.status,
+        }),
+
+        user: {
+            isDeleted: false,
+
+            ...(query.searchTerm && {
+                OR: [
+                    {
+                        name: {
+                            contains: query.searchTerm,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                    {
+                        email: {
+                            contains: query.searchTerm,
+                            mode: "insensitive" as const,
+                        },
+                    },
+                ],
+            }),
+        },
+    };
+
+    //  Fetch members and count
+    const [members, total] = await prisma.$transaction([
+        prisma.organizationMember.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: {
+                joinedAt: query.sortOrder || "desc",
+            },
+            select: {
+                id: true,
+                organizationId: true,
+                userId: true,
+                organizationRole: true,
+                status: true,
+                joinedAt: true,
+                updatedAt: true,
+
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.organizationMember.count({
+            where,
+        }),
+    ]);
+
+    return {
+        organization,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: members,
+    };
+};
+
+// get single members in organizations
+const getSingleOrganizationMember = async (
+    organizationId: string,
+    memberId: string,
+    user: RequestWithUser
+) => {
+    //check login users status
+
+    //  Check organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+            status: OrganizationStatus.ACTIVE,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found or inactive."
+        );
+    }
+
+    //  Check requester membership
+    const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+    if (!isSuperAdmin) {
+        const requesterMembership =
+            await prisma.organizationMember.findUnique({
+                where: {
+                    organizationId_userId: {
+                        organizationId,
+                        userId: user.userId,
+                    },
+                },
+                select: {
+                    status: true,
+                },
+            });
+
+        if (!requesterMembership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not a member of this organization."
+            );
+        }
+
+        if (
+            requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Your organization membership is suspended."
+            );
+        }
+    }
+
+    //  Find member
+    const member = await prisma.organizationMember.findFirst({
+        where: {
+            id: memberId,
+            organizationId,
+            user: {
+                isDeleted: false,
+            },
+        },
+        select: {
+            id: true,
+            organizationId: true,
+            userId: true,
+            organizationRole: true,
+            status: true,
+            joinedAt: true,
+            updatedAt: true,
+
+            user: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                },
+            },
+        },
+    });
+
+    if (!member) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization member not found."
+        );
+    }
+
+    return {
+        organization,
+        member,
+    };
+};
+
+// update single organizations member status and role
+const updateOrganizationMemberStatus = async (
+    organizationId: string,
+    memberId: string,
+    payload: IUpdateOrganizationMemberStatus,
+    user: RequestWithUser
+) => {
+
+    return await prisma.$transaction(async (tx) => {
+
+        // Check organization
+        const organization = await tx.organization.findFirst({
+            where: {
+                id: organizationId,
+                deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!organization) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization not found or inactive."
+            );
+        }
+
+        //  Find target member
+        const targetMember = await tx.organizationMember.findFirst({
+            where: {
+                id: memberId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                userId: true,
+                organizationRole: true,
+                status: true,
+            },
+        });
+
+        if (!targetMember) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization member not found."
+            );
+        }
+        if (targetMember.status !== OrganizationMemberStatus.ACTIVE) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization member is suspended."
+            );
+        }
+
+        //  Prevent self-update
+        if (targetMember.userId === user.userId) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You cannot update your own membership."
+            );
+        }
+
+        //  Check Super Admin
+        const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+        if (!isSuperAdmin) {
+            const requesterMembership =
+                await tx.organizationMember.findUnique({
+                    where: {
+                        organizationId_userId: {
+                            organizationId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        organizationRole: true,
+                        status: true,
+                    },
+                });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not a member of this organization."
+                );
+            }
+
+            if (
+                requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Your organization membership is suspended."
+                );
+            }
+
+            const requesterRole = requesterMembership.organizationRole;
+
+            //  Owner/Admin permission
+            if (
+                requesterRole !== OrganizationMemberRole.ORGANIZATION_OWNER &&
+                requesterRole !== OrganizationMemberRole.ORGANIZATION_ADMIN
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not allowed to update organization members."
+                );
+            }
+
+            //  Admin cannot update Owner/Admin
+            if (
+                requesterRole === OrganizationMemberRole.ORGANIZATION_ADMIN &&
+                (
+                    targetMember.organizationRole ===
+                    OrganizationMemberRole.ORGANIZATION_OWNER ||
+                    targetMember.organizationRole ===
+                    OrganizationMemberRole.ORGANIZATION_ADMIN
+                )
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Organization admin can only update manager or member."
+                );
+            }
+        }
+
+        // Prevent assigning Owner through this API
+        if (
+            (payload.organizationRole as OrganizationMemberRole) ===
+            OrganizationMemberRole.ORGANIZATION_OWNER
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Owner role cannot be assigned through this API."
+            );
+        }
+
+
+        //  Update membership
+        const updatedMember = await tx.organizationMember.update({
+            where: {
+                id: targetMember.id,
+            },
+            data: {
+                status: payload.status ?? targetMember.status,
+                organizationRole: (payload.organizationRole as OrganizationMemberRole) ?? targetMember.organizationRole,
+            },
+            select: {
+                id: true,
+                organizationId: true,
+                userId: true,
+                organizationRole: true,
+                status: true,
+                joinedAt: true,
+                updatedAt: true,
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        });
+
+        return updatedMember;
+
+    })
+
+
+
+
+};
+
 
 
 
@@ -1136,6 +1562,9 @@ export const OrganizationServices = {
     reviewOrganizationRequest,
     createOrganizationInvitation,
     getSingleOrganizationInvitation,
-    respondOrganizationInvitation
+    respondOrganizationInvitation,
+    updateOrganizationMemberStatus,
+    getOrganizationMembers,
+    getSingleOrganizationMember
 
 }

@@ -1,6 +1,6 @@
 
 import { z } from "zod";
-import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationRequestStatus } from "../../../generated/prisma/enums";
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus } from "../../../generated/prisma/enums";
 
 // Apply Organization
 const ApplyOrganizationZodSchema = z.object({
@@ -136,6 +136,65 @@ const respondOrganizationInvitationSchema = z.object({
 });
 
 
+const updateOrganizationMemberStatusSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+    memberId: z.string().uuid("Invalid member ID"),
+  }),
+
+  body: z.object({
+    status: z.enum(OrganizationMemberStatus),
+  }),
+});
+
+const getOrganizationMembersSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+  }),
+
+  query: z.object({
+    page: z.string().optional(),
+    limit: z.string().optional(),
+    searchTerm: z.string().optional(),
+
+    organizationRole: z
+      .enum(OrganizationMemberStatus)
+      .optional(),
+
+    status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+
+    sortOrder: z.enum(["asc", "desc"]).optional(),
+  }),
+});
+
+const getSingleOrganizationMemberSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+    memberId: z.string().uuid("Invalid member ID"),
+  }),
+});
+
+const updateOrganizationMemberSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid("Invalid organization ID"),
+    memberId: z.string().uuid("Invalid member ID"),
+  }),
+
+  body: z.object({
+    organizationRole: z
+      .enum([
+        "ORGANIZATION_ADMIN",
+        "MANAGER",
+        "MEMBER",
+      ])
+      .optional(),
+
+    status: z
+      .enum(OrganizationMemberStatus)
+      .optional(),
+  })
+});
+
 export const OrganizationValidations = {
   CreateOrganizationZodSchema,
   ApplyOrganizationZodSchema,
@@ -144,5 +203,9 @@ export const OrganizationValidations = {
   createOrganizationInvitationSchema,
   getOrganizationInvitationsSchema,
   respondOrganizationInvitationSchema,
-  getSingleOrganizationInvitationSchema
+  getSingleOrganizationInvitationSchema,
+  updateOrganizationMemberStatusSchema,
+  getOrganizationMembersSchema,
+  getSingleOrganizationMemberSchema,
+  updateOrganizationMemberSchema,
 };
