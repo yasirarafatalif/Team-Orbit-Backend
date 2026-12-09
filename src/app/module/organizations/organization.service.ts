@@ -1416,12 +1416,12 @@ const updateOrganizationMemberStatus = async (
                 "Organization member not found."
             );
         }
-        if (targetMember.status !== OrganizationMemberStatus.ACTIVE) {
-            throw new AppError(
-                httpStatus.NOT_FOUND,
-                "Organization member is suspended."
-            );
-        }
+        // if (targetMember.status !== OrganizationMemberStatus.ACTIVE) {
+        //     throw new AppError(
+        //         httpStatus.NOT_FOUND,
+        //         "Organization member is suspended."
+        //     );
+        // }
 
         //  Prevent self-update
         if (targetMember.userId === user.userId) {

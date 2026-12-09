@@ -113,7 +113,7 @@ router.get(
 router.patch(
   "/organizations/:organizationId/members/:memberId",
   auth(
-    Role.MANAGER,
+    // Role.MANAGER,
     Role.ORGANIZATION_ADMIN,
     Role.ORGANIZATION_OWNER,
     Role.SUPER_ADMIN

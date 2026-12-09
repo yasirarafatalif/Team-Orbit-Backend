@@ -1,7 +1,7 @@
 import httpStatus from "http-status";
-import { OrganizationMemberRole, Prisma, TeamRole } from "../../../generated/prisma/client";
+import { OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Prisma, Role, TeamMemberStatus, TeamRole } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
-import { ICreateTeam, ITeamMemberQuery, ITeamQuery } from "./team.interface";
+import { IAddTeamMember, ICreateTeam, ITeamMemberQuery, ITeamQuery, IUpdateTeamMember } from "./team.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 
@@ -23,6 +23,12 @@ const createTeam = async (
             "Organization not found"
         );
     }
+    if (organization.status !== OrganizationStatus.ACTIVE) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization was not active."
+        );
+    }
 
     const membership = await prisma.organizationMember.findFirst({
         where: {
@@ -35,6 +41,12 @@ const createTeam = async (
         throw new AppError(
             httpStatus.FORBIDDEN,
             "You are not a member of this organization"
+        );
+    }
+    if (membership.status !== OrganizationMemberStatus.ACTIVE) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "You are not active for this organization"
         );
     }
     if (
@@ -88,7 +100,7 @@ const createTeam = async (
                 teamRole: TeamRole.TEAM_ADMIN,
             },
         });
-        // according to your TeamMember schema.
+
 
         return team;
     });
@@ -409,9 +421,399 @@ const getTeamMembers = async (
     };
 };
 
+
+// team members add here
+const addTeamMember = async (
+    teamId: string,
+    payload: IAddTeamMember,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+        // Check team
+        const team = await tx.team.findFirst({
+            where: {
+                id: teamId,
+                deletedAt: null,
+            },
+            select: {
+                id: true,
+                name: true,
+                organizationId: true,
+                organization: {
+                    select: {
+                        id: true,
+                        status: true,
+                        deletedAt: true,
+                    },
+                },
+            },
+        });
+
+        if (
+            !team ||
+            team.organization.deletedAt ||
+            team.organization.status !== OrganizationStatus.ACTIVE
+        ) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team or organization not found."
+            );
+        }
+
+        //  Check target user is an active organization member
+        const targetMembership = await tx.organizationMember.findUnique({
+            where: {
+                organizationId_userId: {
+                    organizationId: team.organizationId,
+                    userId: payload.userId,
+                },
+            },
+            select: {
+                id: true,
+                status: true,
+                user: {
+                    select: {
+                        id: true,
+                        isDeleted: true,
+                    },
+                },
+            },
+        });
+
+        if (!targetMembership || targetMembership.user.isDeleted) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "User is not a member of this organization."
+            );
+        }
+
+        if (targetMembership.status !== OrganizationMemberStatus.ACTIVE) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "This user's organization membership is suspended."
+            );
+        }
+
+        // Check requester permission
+        if (user.role !== Role.SUPER_ADMIN) {
+            const requesterMembership = await tx.organizationMember.findUnique({
+                where: {
+                    organizationId_userId: {
+                        organizationId: team.organizationId,
+                        userId: user.userId,
+                    },
+                },
+                select: {
+                    organizationRole: true,
+                    status: true,
+                },
+            });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not a member of this organization."
+                );
+            }
+
+            if (
+                requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Your organization membership is suspended."
+                );
+            }
+
+            const organizationManagerRoles: OrganizationMemberRole[] = [
+                OrganizationMemberRole.ORGANIZATION_OWNER,
+                OrganizationMemberRole.ORGANIZATION_ADMIN,
+                OrganizationMemberRole.MANAGER,
+            ];
+            const isOrganizationManager = organizationManagerRoles.includes(
+                requesterMembership.organizationRole
+            );
+
+            const requesterTeamMembership = await tx.teamMember.findUnique({
+                where: {
+                    teamId_userId: {
+                        teamId,
+                        userId: user.userId,
+                    },
+                },
+                select: {
+                    teamRole: true,
+                },
+            });
+
+            const isTeamLead =
+                requesterTeamMembership?.teamRole === TeamRole.TEAM_LEAD;
+
+            if (!isOrganizationManager && !isTeamLead) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You do not have permission to add team members."
+                );
+            }
+        }
+
+        //  Check duplicate member
+        const existingMember = await tx.teamMember.findUnique({
+            where: {
+                teamId_userId: {
+                    teamId,
+                    userId: payload.userId,
+                },
+            },
+        });
+
+        if (existingMember) {
+            throw new AppError(
+                httpStatus.CONFLICT,
+                "This user is already a member of this team."
+            );
+        }
+
+        //  Create team member
+        const newMember = await tx.teamMember.create({
+            data: {
+                teamId,
+                userId: payload.userId,
+                teamRole: TeamRole.TEAM_MEMBER,
+            },
+            select: {
+                id: true,
+                teamId: true,
+                userId: true,
+                teamRole: true,
+                joinedAt: true,
+                createdAt: true,
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        });
+
+        return newMember;
+    });
+};
+
+
+// Update Team Member
+const updateTeamMember = async (
+    teamId: string,
+    memberId: string,
+    payload: IUpdateTeamMember,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+        //  Check team
+        const team = await tx.team.findFirst({
+            where: {
+                id: teamId,
+                deletedAt: null,
+                organization: {
+                    deletedAt: null,
+                    status: OrganizationStatus.ACTIVE,
+                },
+            },
+            select: {
+                id: true,
+                organizationId: true,
+            },
+        });
+
+        if (!team) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team not found or inactive."
+            );
+        }
+
+        //  Find target member
+        const targetMember = await tx.teamMember.findFirst({
+            where: {
+                id: memberId,
+                teamId,
+            },
+            select: {
+                id: true,
+                userId: true,
+                teamRole: true,
+                status: true,
+            },
+        });
+
+        if (!targetMember) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team member not found."
+            );
+        }
+
+        //  Prevent self update
+        if (targetMember.userId === user.userId) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You cannot update your own team membership."
+            );
+        }
+
+        // Check requester permission
+        const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+        let requesterRole: OrganizationMemberRole | null = null;
+        let isTeamLead = false;
+
+        if (!isSuperAdmin) {
+            const requesterMembership =
+                await tx.organizationMember.findUnique({
+                    where: {
+                        organizationId_userId: {
+                            organizationId: team.organizationId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        organizationRole: true,
+                        status: true,
+                    },
+                });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not a member of this organization."
+                );
+            }
+
+            if (
+                requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Your organization membership is suspended."
+                );
+            }
+
+            requesterRole = requesterMembership.organizationRole;
+
+            const requesterTeamMembership =
+                await tx.teamMember.findUnique({
+                    where: {
+                        teamId_userId: {
+                            teamId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        teamRole: true,
+                    },
+                });
+
+            isTeamLead =
+                requesterTeamMembership?.teamRole === TeamRole.TEAM_LEAD;
+        }
+
+        //  Permission rules
+        const isOrganizationManager =
+            requesterRole === OrganizationMemberRole.ORGANIZATION_OWNER ||
+            requesterRole === OrganizationMemberRole.ORGANIZATION_ADMIN ||
+            requesterRole === OrganizationMemberRole.MANAGER;
+
+        if (!isSuperAdmin && !isOrganizationManager && !isTeamLead) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to update this team member."
+            );
+        }
+
+        // Team Lead can update status only
+        if (
+            !isSuperAdmin &&
+            !isOrganizationManager &&
+            isTeamLead &&
+            payload.teamRole !== undefined
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Team Leads cannot change team roles."
+            );
+        }
+
+        //  Protect last Team Lead
+        if (
+            targetMember.teamRole === TeamRole.TEAM_LEAD &&
+            payload.teamRole === TeamRole.TEAM_MEMBER
+        ) {
+            const totalTeamLeads = await tx.teamMember.count({
+                where: {
+                    teamId,
+                    teamRole: TeamRole.TEAM_LEAD,
+                },
+            });
+
+            if (totalTeamLeads <= 1) {
+                throw new AppError(
+                    httpStatus.BAD_REQUEST,
+                    "A team must have at least one Team Lead."
+                );
+            }
+        }
+
+        //  Prepare update data
+        const updateData: {
+            teamRole?: TeamRole;
+            status?: TeamMemberStatus;
+        } = {};
+
+        if (payload.teamRole !== undefined) {
+            updateData.teamRole = payload.teamRole;
+        }
+
+        if (payload.status !== undefined) {
+            updateData.status = payload.status;
+        }
+
+        //  Update member
+        const updatedMember = await tx.teamMember.update({
+            where: {
+                id: targetMember.id,
+            },
+            data: updateData,
+            select: {
+                id: true,
+                teamId: true,
+                userId: true,
+                teamRole: true,
+                status: true,
+                joinedAt: true,
+                updatedAt: true,
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        });
+
+        return updatedMember;
+    });
+};
+
 export const TeamService = {
     createTeam,
     getAllTeams,
     getTeamDetails,
-    getTeamMembers
+    getTeamMembers,
+    addTeamMember,
+    updateTeamMember
 };

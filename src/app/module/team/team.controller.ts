@@ -4,6 +4,7 @@ import { Request, Response } from "express";
 import { sendResponse } from "../../utils/sendResponse";
 import { TeamService } from "./team.service";
 import { RequestWithUser } from "../../middleware/checkAuth";
+import { IAddTeamMember, IUpdateTeamMember } from "./team.interface";
 
 
 const createTeam = catchAsync(async (req: Request, res: Response) => {
@@ -79,7 +80,7 @@ const getTeamMembers = catchAsync(async (req, res) => {
         statusCode: httpStatus.OK,
         success: true,
         message: "Team members retrieved successfully",
-         meta: {
+        meta: {
             page: result.meta.page,
             limit: result.meta.limit,
             total: result.meta.total,
@@ -92,9 +93,49 @@ const getTeamMembers = catchAsync(async (req, res) => {
     });
 });
 
+
+const addTeamMember = catchAsync(async (req: Request, res: Response) => {
+    const result = await TeamService.addTeamMember(
+        req.params.teamId as string,
+        req.body as IAddTeamMember,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.CREATED,
+        success: true,
+        message: "Team member added successfully.",
+        data: result,
+    });
+});
+
+
+// update members role and status
+
+const updateTeamMember = catchAsync(
+    async (req: Request, res: Response) => {
+        const result = await TeamService.updateTeamMember(
+            req.params.teamId as string,
+            req.params.memberId as string,
+            req.body as IUpdateTeamMember,
+            req.user as RequestWithUser
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Team member updated successfully.",
+            data: result,
+        });
+    }
+);
+
+
 export const TeamController = {
     createTeam,
     getAllTeams,
     getTeamDetails,
-    getTeamMembers
+    getTeamMembers,
+    addTeamMember,
+    updateTeamMember
 };

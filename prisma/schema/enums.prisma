@@ -86,3 +86,8 @@ enum OrganizationMemberStatus {
   SUSPENDED
   DELETED
 }
+
+enum TeamMemberStatus {
+  ACTIVE
+  SUSPENDED
+}

@@ -1,4 +1,4 @@
-import { TeamRole } from "../../../generated/prisma/enums";
+import { TeamMemberStatus, TeamRole } from "../../../generated/prisma/enums";
 
 export interface ICreateTeam {
     name: string;
@@ -24,4 +24,13 @@ export interface ITeamMemberQuery {
     searchTerm?: string;
     teamRole?: TeamRole;
     sortOrder?: "asc" | "desc";
+}
+
+export interface IAddTeamMember {
+    userId: string;
+}
+
+export interface IUpdateTeamMember {
+    teamRole?: TeamRole;
+    status?: TeamMemberStatus;
 }

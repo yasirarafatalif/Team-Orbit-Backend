@@ -40,4 +40,20 @@ router.get(
     TeamController.getTeamMembers
 );
 
+// Add Team Member
+router.post(
+    "/:teamId/members",
+    auth(),
+    validateRequest(TeamValidation.addTeamMemberSchema),
+    TeamController.addTeamMember
+);
+
+// Update Team Member
+router.patch(
+    "/:teamId/members/:memberId",
+    auth(),
+    validateRequest(TeamValidation.updateTeamMemberSchema),
+    TeamController.updateTeamMember
+);
+
 export const TeamRoutes = router;

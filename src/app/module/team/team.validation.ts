@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TeamRole } from "../../../generated/prisma/enums";
+import { TeamMemberStatus, TeamRole } from "../../../generated/prisma/enums";
 
 const createTeamSchema = z.object({
     params: z.object({
@@ -76,10 +76,34 @@ const getTeamMembersSchema = z.object({
     }),
 });
 
+const addTeamMemberSchema = z.object({
+    params: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+    }),
+    body: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+});
+
+const updateTeamMemberSchema = z.object({
+    params: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+        memberId: z.string().uuid("Invalid member ID"),
+    }),
+
+    body: z
+        .object({
+            teamRole: z.enum(["TEAM_LEAD", "TEAM_MEMBER"]).optional(),
+            status: z.enum(TeamMemberStatus).optional(),
+        })
+});
+
 
 export const TeamValidation = {
     createTeamSchema,
     getAllTeamsSchema,
     getTeamDetailsSchema,
-    getTeamMembersSchema
+    getTeamMembersSchema,
+    addTeamMemberSchema,
+    updateTeamMemberSchema,
 };
