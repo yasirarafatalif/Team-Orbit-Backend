@@ -1,18 +1,36 @@
 model Project {
-    id          String        @id @default(uuid())
+    id          String  @id @default(uuid())
     name        String
+    slug        String
     description String?
-    teamId      String?
-    status      ProjectStatus @default(PLANNING)
-    startDate   DateTime?
-    dueDate     DateTime?
+    coverImage  String?
 
-    organizationId String       @unique
-    organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    status   ProjectStatus   @default(PLANNING)
+    priority ProjectPriority @default(MEDIUM)
+
+    startDate DateTime?
+    dueDate   DateTime?
+
+    organizationId String
+    organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+    createdBy String
+    creator   User   @relation("ProjectCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
 
     createdAt DateTime  @default(now())
     updatedAt DateTime  @updatedAt
     deletedAt DateTime?
 
+    //projects
+
+    projectsTeams   ProjectTeam[]
+
+    @@unique([organizationId, slug])
+    @@index([organizationId])
+    @@index([organizationId, status])
+    @@index([organizationId, priority])
+    @@index([createdBy])
+    @@index([deletedAt])
     @@map("projects")
 }

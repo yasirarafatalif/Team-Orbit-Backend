@@ -32,6 +32,11 @@ model User {
 
   teamsMembers TeamMember[]
 
+  // projects
+  createdProjects Project[] @relation("ProjectCreator")
+  // projectMemberships    ProjectMember[] @relation("ProjectMemberUser")
+  // addedProjectMembers   ProjectMember[] @relation("ProjectMemberAdder")
+
   @@unique([email])
   @@map("users")
 }

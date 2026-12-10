@@ -40,6 +40,19 @@ enum ProjectStatus {
   ARCHIVED
 }
 
+enum ProjectPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ProjectMemberRole {
+  PROJECT_MANAGER
+  PROJECT_MEMBER
+  PROJECT_VIEWER
+}
+
 enum TaskStatus {
   TODO
   IN_PROGRESS

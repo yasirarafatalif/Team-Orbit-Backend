@@ -8,6 +8,7 @@ model Team {
   organization Organization @relation( fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   members  TeamMember[]
+  projectAssignments ProjectTeam[]
   // projects Project[]
 
   createdBy String?
