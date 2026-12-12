@@ -46,9 +46,36 @@ const updateProjectValidationSchema = z.object({
     })
 });
 
+
+const assignTeamValidationSchema = z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+    }),
+
+    body: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+    })
+});
+
+const getProjectTeamsValidationSchema = z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+    }),
+});
+
+const getSingleProjectTeamValidationSchema = z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+        teamId: z.string().uuid("Invalid team ID"),
+    }),
+});
+
 export const ProjectValidation = {
     createProjectValidationSchema,
     getAllProjectsValidationSchema,
     getSingleProjectValidationSchema,
     updateProjectValidationSchema,
+    assignTeamValidationSchema,
+    getProjectTeamsValidationSchema,
+    getSingleProjectTeamValidationSchema,
 };

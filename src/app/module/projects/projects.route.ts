@@ -11,6 +11,8 @@ const router = Router();
 
 
 
+
+
 // get single projects
 
 router.get(
@@ -30,13 +32,51 @@ router.get(
 router.patch(
     "/:projectId",
     auth(
-         Role.MANAGER,
+        Role.MANAGER,
         Role.ORGANIZATION_ADMIN,
         Role.ORGANIZATION_OWNER,
         Role.SUPER_ADMIN,
     ),
     validateRequest(ProjectValidation.updateProjectValidationSchema),
     ProjectController.updateProject
+);
+
+
+// assign team 
+router.post(
+    "/:projectId/teams",
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+    ),
+    validateRequest(ProjectValidation.assignTeamValidationSchema),
+    ProjectController.assignTeamToProject
+);
+
+// get assign teams to projects
+router.get(
+    "/:projectId/teams",
+    auth(
+
+    ),
+    validateRequest(ProjectValidation.getProjectTeamsValidationSchema),
+    ProjectController.getProjectTeams
+);
+
+// get single teams to projects
+
+router.get(
+    "/:projectId/teams/:teamId",
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(ProjectValidation.getSingleProjectTeamValidationSchema),
+    ProjectController.getSingleProjectTeam
 );
 
 // create projects

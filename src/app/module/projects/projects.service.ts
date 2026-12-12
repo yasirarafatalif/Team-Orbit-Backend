@@ -1,6 +1,6 @@
 import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role } from "../../../generated/prisma/enums";
 import httpStatus from "http-status";
-import { ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
+import { IAssignTeam, ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
@@ -394,9 +394,288 @@ const updateProject = async (
     });
 };
 
+
+// assign team projects
+
+const assignTeamToProject = async (
+    projectId: string,
+    payload: IAssignTeam,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+
+        // Check Project
+        const project = await tx.project.findFirst({
+            where: {
+                id: projectId,
+                deletedAt: null,
+            },
+        });
+
+        if (!project) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Project not found"
+            );
+        }
+
+        // projects status check 
+
+
+        //  Check Team
+        const team = await tx.team.findFirst({
+            where: {
+                id: payload.teamId,
+                deletedAt: null,
+            },
+        });
+
+        if (!team) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team not found"
+            );
+        }
+
+        // team status check
+
+        //  Check same organization
+        if (project.organizationId !== team.organizationId) {
+            throw new AppError(
+                httpStatus.BAD_REQUEST,
+                "Team does not belong to this organization"
+            );
+        }
+
+        // organizations status
+
+        //  Check Permission
+        if (user.role !== Role.SUPER_ADMIN) {
+
+            const membership = await tx.organizationMember.findFirst({
+                where: {
+                    organizationId: project.organizationId,
+                    userId: user.userId,
+                    status: OrganizationMemberStatus.ACTIVE,
+                },
+            });
+
+            if (!membership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not an active member of this organization"
+                );
+            }
+
+            const allowedRoles: OrganizationMemberRole[] = [
+                OrganizationMemberRole.ORGANIZATION_OWNER,
+                OrganizationMemberRole.ORGANIZATION_ADMIN,
+                OrganizationMemberRole.MANAGER,
+            ];
+
+            if (!allowedRoles.includes(membership.organizationRole)) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You do not have permission to assign teams"
+                );
+            }
+        }
+
+        //  Check Existing Assignment
+        const existingAssignment = await tx.projectTeam.findUnique({
+            where: {
+                projectId_teamId: {
+                    projectId,
+                    teamId: payload.teamId,
+                },
+            },
+        });
+
+        if (existingAssignment) {
+            throw new AppError(
+                httpStatus.CONFLICT,
+                "Team is already assigned to this project"
+            );
+        }
+
+        // Assign Team
+        const result = await tx.projectTeam.create({
+            data: {
+                projectId,
+                teamId: payload.teamId,
+            },
+            include: {
+                team: true,
+            },
+        });
+
+        return result;
+    });
+};
+
+
+// get assign team projects
+
+const getProjectTeams = async (
+    projectId: string,
+    user: RequestWithUser
+) => {
+
+    // Check Project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+
+    // 2. Check Organization Membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+    }
+
+    // Get Assigned Teams
+    const result = await prisma.projectTeam.findMany({
+        where: {
+            projectId,
+        },
+        include: {
+            team: {
+                include: {
+                    members: {
+                        include: {
+                            user: {
+                                select: {
+                                    id: true,
+                                    email: true,
+                                    imageUrl: true,
+                                },
+                            },
+                        },
+                    },
+                    _count: {
+                        select: {
+                            members: true,
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: {
+            assignedAt: "desc",
+        },
+    });
+
+    return result;
+};
+
+// get single team projects
+
+const getSingleProjectTeam = async (
+    projectId: string,
+    teamId: string,
+    user: RequestWithUser
+) => {
+
+    //  Check Project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+
+    // Check Organization Membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+    }
+
+    //  Find Assigned Team
+    const result = await prisma.projectTeam.findFirst({
+        where: {
+            projectId,
+            teamId,
+        },
+        include: {
+            team: {
+                include: {
+                    members: {
+                        include: {
+                            user: {
+                                select: {
+                                    id: true,
+                                    email: true,
+                                    imageUrl: true,
+                                },
+                            },
+                        },
+                    },
+                    _count: {
+                        select: {
+                            members: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!result) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team is not assigned to this project"
+        );
+    }
+
+    return result;
+};
+
 export const ProjectService = {
     createProject,
     getAllProjects,
     getSingleProject,
-    updateProject
+    updateProject,
+    assignTeamToProject,
+    getProjectTeams,
+    getSingleProjectTeam,
 };

@@ -28,3 +28,7 @@ export interface IUpdateProject {
     startDate?: string | null;
     dueDate?: string | null;
 }
+
+export interface IAssignTeam {
+    teamId: string;
+}

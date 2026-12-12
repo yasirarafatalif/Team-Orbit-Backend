@@ -78,6 +78,51 @@ const updateProject = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const assignTeamToProject = catchAsync(async (req, res) => {
+    const result = await ProjectService.assignTeamToProject(
+        req.params.projectId as string,
+        req.body,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.CREATED,
+        success: true,
+        message: "Team assigned to project successfully",
+        data: result,
+    });
+});
+
+
+const getProjectTeams = catchAsync(async (req, res) => {
+    const result = await ProjectService.getProjectTeams(
+        req.params.projectId as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Project teams retrieved successfully",
+        data: result,
+    });
+});
+const getSingleProjectTeam = catchAsync(async (req, res) => {
+    const result = await ProjectService.getSingleProjectTeam(
+        req.params.projectId as string,
+        req.params.teamId  as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Project team retrieved successfully",
+        data: result,
+    });
+});
+
+
 
 
 export const ProjectController = {
@@ -85,4 +130,7 @@ export const ProjectController = {
     getAllProjects,
     getSingleProject,
     updateProject,
+    assignTeamToProject,
+    getProjectTeams,
+    getSingleProjectTeam,
 };
