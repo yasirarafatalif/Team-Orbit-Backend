@@ -1,15 +1,37 @@
 model Task {
-  id          String       @id @default(uuid())
+  id          String  @id @default(uuid())
   title       String
-  description String?
-  projectId   String
-  sprintId    String?
-  parentId    String?
-  status      TaskStatus   @default(TODO)
-  priority    TaskPriority @default(MEDIUM)
-  dueDate     DateTime?
+  description String 
 
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  deletedAt   DateTime?
+  status   TaskStatus   @default(TODO)
+  priority TaskPriority @default(MEDIUM)
+
+  startDate DateTime?
+  dueDate   DateTime?
+
+  // Project Relation
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Team Relation
+  teamId String
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  // Creator Relation
+  createdBy String
+  creator   User   @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  // Assignees
+  // assignees TaskAssignee[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([projectId, status])
+  @@index([teamId])
+  @@index([createdBy])
+  @@index([dueDate])
+  @@index([deletedAt])
+  @@map("tasks")
 }

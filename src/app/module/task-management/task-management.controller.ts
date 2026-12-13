@@ -1,0 +1,30 @@
+import  httpStatus  from 'http-status';
+import { Request, Response } from "express";
+import { catchAsync } from "../../utils/catchAsync";
+import { RequestWithUser } from "../../middleware/checkAuth";
+import { sendResponse } from "../../utils/sendResponse";
+import { TaskManagementService } from './task-management.service';
+import { ICreateTask } from './task-management.interface';
+
+
+
+const createTask = catchAsync(async (req: Request, res: Response) => {
+    const result = await TaskManagementService.createTask(
+        req.params.projectId as string,
+        req.body as ICreateTask,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.CREATED,
+        success: true,
+        message: "Task created successfully",
+        data: result,
+    });
+});
+
+
+export const TaskManagementController = {
+    createTask
+}
+

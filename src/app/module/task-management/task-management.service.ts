@@ -1,0 +1,155 @@
+
+import httpStatus from "http-status";
+import { Role, OrganizationMemberStatus, OrganizationMemberRole, ProjectStatus } from "../../../generated/prisma/enums";
+import { ICreateTask } from "./task-management.interface";
+import { AppError } from "../../utils/AppError";
+import { RequestWithUser } from "../../middleware/checkAuth";
+import { prisma } from "../../lib/prisma";
+
+
+const createTask = async (
+    projectId: string,
+    payload: ICreateTask,
+    user: RequestWithUser
+) => {
+
+    //  Check Project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+    if (
+        project.status === ProjectStatus.ON_HOLD ||
+        project.status === ProjectStatus.COMPLETED ||
+        project.status === ProjectStatus.ARCHIVED
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            `Cannot create task because project is ${project.status.toLowerCase()}`
+        );
+    }
+
+    // Check Organization Membership
+    let membership = null;
+
+    if (user.role !== Role.SUPER_ADMIN) {
+        membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        // Check Permission
+        if (
+            membership.organizationRole !== OrganizationMemberRole.MANAGER &&
+            membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_ADMIN &&
+            membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_OWNER
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to create tasks"
+            );
+        }
+    }
+
+    //  Check Team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: payload.teamId,
+            organizationId: project.organizationId,
+            deletedAt: null,
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    //  Check Team Assignment with Project
+    const assignedTeam = await prisma.projectTeam.findFirst({
+        where: {
+            projectId,
+            teamId: payload.teamId,
+        },
+    });
+
+    if (!assignedTeam) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "This team is not assigned to the project"
+        );
+    }
+
+    //  Check Dates
+    if (
+        payload.startDate &&
+        payload.dueDate &&
+        new Date(payload.dueDate) < new Date(payload.startDate)
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Due date cannot be earlier than start date"
+        );
+    }
+
+    //  Create Task
+    const result = await prisma.task.create({
+        data: {
+            title: payload.title,
+            description: payload.description as string,
+            teamId: payload.teamId,
+            projectId,
+            priority: payload.priority,
+            startDate: payload.startDate
+                ? new Date(payload.startDate)
+                : null,
+            dueDate: payload.dueDate
+                ? new Date(payload.dueDate)
+                : null,
+            createdBy: user.userId,
+        },
+        include: {
+            team: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+            creator: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+        },
+    });
+
+    return result;
+};
+
+export const TaskManagementService = {
+    createTask,
+};

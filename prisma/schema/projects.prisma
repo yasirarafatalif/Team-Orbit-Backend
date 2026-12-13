@@ -26,6 +26,10 @@ model Project {
 
     projectsTeams   ProjectTeam[]
 
+    // tasks
+
+    tasks Task[]
+
     @@unique([organizationId, slug])
     @@index([organizationId])
     @@index([organizationId, status])

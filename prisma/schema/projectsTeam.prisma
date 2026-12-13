@@ -9,6 +9,7 @@ model ProjectTeam {
 
     assignedAt DateTime @default(now())
 
+
     @@unique([projectId, teamId])
     @@map("project_teams")
 }

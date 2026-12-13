@@ -6,11 +6,12 @@ import config from './app/config'
 import { globalErrorHandler } from './app/middleware/globalErrorHandler'
 import { notFound } from './app/middleware/notFound'
 import { AuthRoutes } from './app/module/auth/auth.route'
-import { UserRoutes } from './app/module/user/user.route'
+import { UserRoutes } from './app/module/user-management/user.route'
 import { OrganizationRoutes } from './app/module/organizations/organization.route'
 import { SuperAdminRoutes } from './app/module/super_admin/super_admin.route'
-import { TeamRoutes } from './app/module/team/team.route'
+import { TeamRoutes } from './app/module/team-management/team.route'
 import { ProjectRoutes } from './app/module/projects/projects.route'
+import { TaskManagementRoute } from './app/module/task-management/task-management.route'
 
 const app: Application = express()
 
@@ -34,6 +35,7 @@ app.use('/api/v1/organization-requests', OrganizationRoutes)
 app.use('/api/v1/super_admin', SuperAdminRoutes)
 app.use('/api/v1/team', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)
+app.use('/api/v1/task-management', TaskManagementRoute);
 
 
 // Basic route

@@ -11,6 +11,11 @@ model Team {
   projectAssignments ProjectTeam[]
   // projects Project[]
 
+
+  // tasks
+  task Task[]
+  
+
   createdBy String?
   updatedBy String?
 
