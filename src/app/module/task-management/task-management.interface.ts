@@ -1,4 +1,4 @@
-import { TaskPriority } from "../../../generated/prisma/enums";
+import { TaskPriority, TaskStatus } from "../../../generated/prisma/enums";
 
 export interface ICreateTask {
     title: string;
@@ -7,4 +7,12 @@ export interface ICreateTask {
     priority?: TaskPriority;
     startDate?: string;
     dueDate?: string;
+}
+
+export interface IGetAllTasks {
+    searchTerm?: string;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    page?: number;
+    limit?: number;
 }

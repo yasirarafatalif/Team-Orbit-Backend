@@ -1,4 +1,4 @@
-import  httpStatus  from 'http-status';
+import httpStatus from 'http-status';
 import { Request, Response } from "express";
 import { catchAsync } from "../../utils/catchAsync";
 import { RequestWithUser } from "../../middleware/checkAuth";
@@ -24,7 +24,29 @@ const createTask = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const getAllTasks = catchAsync(async (req, res) => {
+    const result = await TaskManagementService.getAllTasks(
+        req.params.projectId as string,
+        req.query,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Tasks retrieved successfully",
+        meta: {
+            page: result.meta.page,
+            limit: result.meta.limit,
+            total: result.meta.total,
+            totalPages: result.meta.totalPage,
+        },
+        data: result.data,
+    });
+});
+
 export const TaskManagementController = {
-    createTask
+    createTask,
+    getAllTasks
 }
 

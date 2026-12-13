@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TaskPriority } from "../../../generated/prisma/enums";
+import { TaskPriority, TaskStatus } from "../../../generated/prisma/enums";
 
 const createTask = z.object({
     body: z.object({
@@ -36,6 +36,25 @@ const createTask = z.object({
     }),
 });
 
+const getAllTasks = z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+    }),
+
+    query: z.object({
+        searchTerm: z.string().optional(),
+
+        status: z.enum(TaskStatus).optional(),
+
+        priority: z.enum(TaskPriority).optional(),
+
+        page: z.coerce.number().int().min(1).default(1),
+
+        limit: z.coerce.number().int().min(1).max(100).default(10),
+    }),
+});
+
 export const TaskManagementValidation = {
     createTask,
+    getAllTasks,
 };

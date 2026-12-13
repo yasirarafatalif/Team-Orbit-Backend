@@ -21,4 +21,11 @@ router.post(
     TaskManagementController.createTask
 );
 
+router.get(
+    "/projects/:projectId/tasks",
+    auth(),
+    validateRequest(TaskManagementValidation.getAllTasks),
+    TaskManagementController.getAllTasks
+);
+
 export const TaskManagementRoute = router;
