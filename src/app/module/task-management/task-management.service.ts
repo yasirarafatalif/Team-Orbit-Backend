@@ -269,7 +269,67 @@ const getAllTasks = async (
     };
 };
 
+const getSingleTask = async (
+    taskId: string,
+    user: RequestWithUser
+) => {
+
+    //  Check Task
+    const task = await prisma.task.findFirst({
+        where: {
+            id: taskId,
+            deletedAt: null,
+        },
+        include: {
+            project: true,
+            team: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+            creator: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                },
+            },
+        },
+    });
+
+    if (!task || task.project.deletedAt !== null) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Task not found"
+        );
+    }
+
+    //  Check Organization Membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: task.project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+    }
+
+    return task;
+};
+
 export const TaskManagementService = {
     createTask,
     getAllTasks,
+    getSingleTask
 };

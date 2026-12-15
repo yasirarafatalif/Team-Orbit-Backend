@@ -45,8 +45,23 @@ const getAllTasks = catchAsync(async (req, res) => {
     });
 });
 
+const getSingleTask = catchAsync(async (req, res) => {
+    const result = await TaskManagementService.getSingleTask(
+        req.params.taskId as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Task retrieved successfully",
+        data: result,
+    });
+});
+
 export const TaskManagementController = {
     createTask,
-    getAllTasks
+    getAllTasks,
+    getSingleTask,
 }
 

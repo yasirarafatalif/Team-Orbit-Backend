@@ -28,4 +28,11 @@ router.get(
     TaskManagementController.getAllTasks
 );
 
+router.get(
+    "/tasks/:taskId",
+    auth(),
+    validateRequest(TaskManagementValidation.getSingleTask),
+    TaskManagementController.getSingleTask
+);
+
 export const TaskManagementRoute = router;

@@ -54,7 +54,14 @@ const getAllTasks = z.object({
     }),
 });
 
+const getSingleTask = z.object({
+    params: z.object({
+        taskId: z.string().uuid("Invalid task ID"),
+    }),
+});
+
 export const TaskManagementValidation = {
     createTask,
     getAllTasks,
+    getSingleTask
 };
