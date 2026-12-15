@@ -16,3 +16,13 @@ export interface IGetAllTasks {
     page?: number;
     limit?: number;
 }
+
+export interface IUpdateTask {
+    title?: string;
+    description?: string;
+    teamId?: string;
+    priority?: TaskPriority;
+    status?: TaskStatus;
+    startDate?: string | null;
+    dueDate?: string | null;
+}

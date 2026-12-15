@@ -60,8 +60,31 @@ const getSingleTask = z.object({
     }),
 });
 
+const updateTask = z.object({
+    params: z.object({
+        taskId: z.string().uuid("Invalid task ID"),
+    }),
+
+    body: z.object({
+        title: z.string().min(3).max(150).optional(),
+
+        description: z.string().optional(),
+
+        teamId: z.string().uuid("Invalid team ID").optional(),
+
+        priority: z.enum(TaskPriority).optional(),
+
+        status: z.enum(TaskStatus).optional(),
+
+        startDate: z.string().datetime().nullable().optional(),
+
+        dueDate: z.string().datetime().nullable().optional(),
+    })
+});
+
 export const TaskManagementValidation = {
     createTask,
     getAllTasks,
-    getSingleTask
+    getSingleTask,
+    updateTask,
 };

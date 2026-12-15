@@ -1,7 +1,7 @@
 
 import httpStatus from "http-status";
 import { Role, OrganizationMemberStatus, OrganizationMemberRole, ProjectStatus } from "../../../generated/prisma/enums";
-import { ICreateTask, IGetAllTasks } from "./task-management.interface";
+import { ICreateTask, IGetAllTasks, IUpdateTask } from "./task-management.interface";
 import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
@@ -328,8 +328,189 @@ const getSingleTask = async (
     return task;
 };
 
+const updateTask = async (
+    taskId: string,
+    payload: IUpdateTask,
+    user: RequestWithUser
+) => {
+
+    // 1. Check Task
+    const task = await prisma.task.findFirst({
+        where: {
+            id: taskId,
+            deletedAt: null,
+        },
+        include: {
+            project: true,
+        },
+    });
+
+    if (!task || task.project.deletedAt !== null) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Task not found"
+        );
+    }
+
+    // 2. Check Project Status
+    if (
+        task.project.status === ProjectStatus.COMPLETED ||
+        task.project.status === ProjectStatus.ARCHIVED
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            `Cannot update task because project is ${task.project.status.toLowerCase()}`
+        );
+    }
+
+    // 3. Check Organization Membership
+    let membership = null;
+
+    if (user.role !== Role.SUPER_ADMIN) {
+        membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: task.project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        // Check Permission
+        if (
+            membership.organizationRole !== OrganizationMemberRole.MANAGER &&
+            membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_OWNER &&
+            membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_ADMIN
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to update this task"
+            );
+        }
+    }
+
+    //  Check Team (if teamId provided)
+    if (payload.teamId) {
+        const team = await prisma.team.findFirst({
+            where: {
+                id: payload.teamId,
+                organizationId: task.project.organizationId,
+                deletedAt: null,
+            },
+        });
+
+        if (!team) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team not found"
+            );
+        }
+
+        const assignedTeam = await prisma.projectTeam.findFirst({
+            where: {
+                projectId: task.projectId,
+                teamId: payload.teamId,
+            },
+        });
+
+        if (!assignedTeam) {
+            throw new AppError(
+                httpStatus.BAD_REQUEST,
+                "This team is not assigned to the project"
+            );
+        }
+    }
+
+    //  Check Dates
+    const startDate = payload.startDate !== undefined
+        ? payload.startDate
+        : task.startDate?.toISOString() ?? null;
+
+    const dueDate = payload.dueDate !== undefined
+        ? payload.dueDate
+        : task.dueDate?.toISOString() ?? null;
+
+    if (
+        startDate &&
+        dueDate &&
+        new Date(dueDate) < new Date(startDate)
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Due date cannot be earlier than start date"
+        );
+    }
+
+    //  Update Task
+    const result = await prisma.task.update({
+        where: {
+            id: taskId,
+        },
+        data: {
+            ...(payload.title !== undefined && {
+                title: payload.title,
+            }),
+
+            ...(payload.description !== undefined && {
+                description: payload.description,
+            }),
+
+            ...(payload.teamId !== undefined && {
+                teamId: payload.teamId,
+            }),
+
+            ...(payload.priority !== undefined && {
+                priority: payload.priority,
+            }),
+
+            ...(payload.status !== undefined && {
+                status: payload.status,
+            }),
+
+            ...(payload.startDate !== undefined && {
+                startDate: payload.startDate
+                    ? new Date(payload.startDate)
+                    : null,
+            }),
+
+            ...(payload.dueDate !== undefined && {
+                dueDate: payload.dueDate
+                    ? new Date(payload.dueDate)
+                    : null,
+            }),
+        },
+        include: {
+            team: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+            creator: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+        },
+    });
+
+    return result;
+};
+
+
+
 export const TaskManagementService = {
     createTask,
     getAllTasks,
-    getSingleTask
+    getSingleTask,
+    updateTask,
 };
