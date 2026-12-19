@@ -74,11 +74,48 @@ const updateTask = catchAsync(async (req, res) => {
     });
 });
 
+
+const deleteTask = catchAsync(async (req, res) => {
+    const result = await TaskManagementService.deleteTask(
+        req.params.taskId as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Task deleted successfully",
+        data: result,
+    });
+});
+
+const getMyTasks = catchAsync(async (req, res) => {
+    const result = await TaskManagementService.getMyTasks(
+        req.query,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "My tasks retrieved successfully",
+        meta: {
+            page: result.meta.page,
+            limit: result.meta.limit,
+            total: result.meta.total,
+            totalPages: result.meta.totalPage,
+        },
+        data: result.data,
+    });
+});
+
 export const TaskManagementController = {
     createTask,
     getAllTasks,
     getSingleTask,
     updateTask,
-    
+    deleteTask,
+    getMyTasks,
+
 }
 

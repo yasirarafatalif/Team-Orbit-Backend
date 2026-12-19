@@ -26,3 +26,11 @@ export interface IUpdateTask {
     startDate?: string | null;
     dueDate?: string | null;
 }
+
+export interface IGetMyTasks {
+    searchTerm?: string;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    page?: number;
+    limit?: number;
+}

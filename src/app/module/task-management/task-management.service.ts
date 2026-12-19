@@ -1,7 +1,7 @@
 
 import httpStatus from "http-status";
 import { Role, OrganizationMemberStatus, OrganizationMemberRole, ProjectStatus } from "../../../generated/prisma/enums";
-import { ICreateTask, IGetAllTasks, IUpdateTask } from "./task-management.interface";
+import { ICreateTask, IGetAllTasks, IGetMyTasks, IUpdateTask } from "./task-management.interface";
 import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
@@ -334,7 +334,7 @@ const updateTask = async (
     user: RequestWithUser
 ) => {
 
-    // 1. Check Task
+    //  Check Task
     const task = await prisma.task.findFirst({
         where: {
             id: taskId,
@@ -352,7 +352,7 @@ const updateTask = async (
         );
     }
 
-    // 2. Check Project Status
+    //  Check Project Status
     if (
         task.project.status === ProjectStatus.COMPLETED ||
         task.project.status === ProjectStatus.ARCHIVED
@@ -363,7 +363,7 @@ const updateTask = async (
         );
     }
 
-    // 3. Check Organization Membership
+    //  Check Organization Membership
     let membership = null;
 
     if (user.role !== Role.SUPER_ADMIN) {
@@ -507,10 +507,180 @@ const updateTask = async (
 };
 
 
+const deleteTask = async (
+    taskId: string,
+    user: RequestWithUser
+) => {
+    //  Check task
+    const task = await prisma.task.findFirst({
+        where: {
+            id: taskId,
+            deletedAt: null,
+        },
+        include: {
+            project: true,
+        },
+    });
+
+    if (!task || task.project.deletedAt) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Task not found"
+        );
+    }
+
+    //  Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const member = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: task.project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        //  Check permission
+        const allowedRoles: OrganizationMemberRole[] = [
+            OrganizationMemberRole.MANAGER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+        ];
+
+        if (!allowedRoles.includes(member.organizationRole)) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to delete this task"
+            );
+        }
+    }
+
+    //  Soft delete task
+    const result = await prisma.task.update({
+        where: {
+            id: taskId,
+        },
+        data: {
+            deletedAt: new Date(),
+        },
+    });
+
+    return result;
+};
+
+
+const getMyTasks = async (
+    query: IGetMyTasks,
+    user: RequestWithUser
+) => {
+    const { searchTerm, status, priority } = query;
+
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const whereConditions: Prisma.TaskWhereInput = {
+        deletedAt: null,
+        project: {
+            deletedAt: null,
+        },
+        team: {
+            deletedAt: null,
+            members: {
+                some: {
+                    userId: user.userId,
+                },
+            },
+        },
+    };
+
+    if (status) {
+        whereConditions.status = status;
+    }
+
+    if (priority) {
+        whereConditions.priority = priority;
+    }
+
+    if (searchTerm) {
+        whereConditions.OR = [
+            {
+                title: {
+                    contains: searchTerm,
+                    mode: "insensitive",
+                },
+            },
+            {
+                description: {
+                    contains: searchTerm,
+                    mode: "insensitive",
+                },
+            },
+        ];
+    }
+
+    const [tasks, total] = await Promise.all([
+        prisma.task.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            include: {
+                project: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                team: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                creator: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.task.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: tasks,
+    };
+};
+
+
 
 export const TaskManagementService = {
     createTask,
     getAllTasks,
     getSingleTask,
     updateTask,
+    deleteTask,
+    getMyTasks,
 };

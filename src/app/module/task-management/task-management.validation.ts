@@ -82,9 +82,27 @@ const updateTask = z.object({
     })
 });
 
+const deleteTaskValidationSchema = z.object({
+    params: z.object({
+        taskId: z.string().uuid("Invalid task ID"),
+    }),
+});
+
+const getMyTasks = z.object({
+    query: z.object({
+        searchTerm: z.string().optional(),
+        status: z.nativeEnum(TaskStatus).optional(),
+        priority: z.nativeEnum(TaskPriority).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(10),
+    }),
+})
+
 export const TaskManagementValidation = {
     createTask,
     getAllTasks,
     getSingleTask,
     updateTask,
+    deleteTaskValidationSchema,
+    getMyTasks
 };

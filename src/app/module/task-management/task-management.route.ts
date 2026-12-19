@@ -42,4 +42,24 @@ router.patch(
     TaskManagementController.updateTask
 );
 
+
+router.delete(
+    "/tasks/:taskId",
+    auth(Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN),
+    validateRequest(
+        TaskManagementValidation.deleteTaskValidationSchema
+    ),
+    TaskManagementController.deleteTask
+);
+
+router.get(
+    "/my-tasks",
+    auth(),
+    validateRequest(TaskManagementValidation.getMyTasks),
+    TaskManagementController.getMyTasks
+);
+
 export const TaskManagementRoute = router;
