@@ -70,6 +70,21 @@ const getSingleProjectTeamValidationSchema = z.object({
     }),
 });
 
+const deleteProjectValidationSchema = z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+    }),
+})
+
+const getProjectOverviewValidationSchema =  z.object({
+    params: z.object({
+        projectId: z.string().uuid("Invalid project ID"),
+    }),
+})
+
+
+
+
 export const ProjectValidation = {
     createProjectValidationSchema,
     getAllProjectsValidationSchema,
@@ -78,4 +93,6 @@ export const ProjectValidation = {
     assignTeamValidationSchema,
     getProjectTeamsValidationSchema,
     getSingleProjectTeamValidationSchema,
+    deleteProjectValidationSchema,
+    getProjectOverviewValidationSchema,
 };

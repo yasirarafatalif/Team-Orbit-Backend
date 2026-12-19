@@ -32,3 +32,8 @@ export interface IUpdateProject {
 export interface IAssignTeam {
     teamId: string;
 }
+
+export interface IDeleteProject {
+    projectId: string;
+}
+

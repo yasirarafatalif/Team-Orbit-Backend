@@ -107,4 +107,30 @@ router.get(
     ProjectController.getAllProjects
 );
 
+router.delete(
+    "/:projectId",
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(ProjectValidation.deleteProjectValidationSchema),
+    ProjectController.deleteProject
+);
+
+router.get(
+    "/:projectId/overview",
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
+    ),
+    validateRequest(
+        ProjectValidation.getProjectOverviewValidationSchema
+    ),
+    ProjectController.getProjectOverview
+);
+
 export const ProjectRoutes = router;

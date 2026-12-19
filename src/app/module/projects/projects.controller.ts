@@ -110,7 +110,7 @@ const getProjectTeams = catchAsync(async (req, res) => {
 const getSingleProjectTeam = catchAsync(async (req, res) => {
     const result = await ProjectService.getSingleProjectTeam(
         req.params.projectId as string,
-        req.params.teamId  as string,
+        req.params.teamId as string,
         req.user as RequestWithUser
     );
 
@@ -123,6 +123,34 @@ const getSingleProjectTeam = catchAsync(async (req, res) => {
 });
 
 
+const deleteProject = catchAsync(async (req, res) => {
+    const result = await ProjectService.deleteProject(
+        req.params.projectId as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Project deleted successfully",
+        data: result,
+    });
+});
+
+
+const getProjectOverview = catchAsync(async (req, res) => {
+    const result = await ProjectService.getProjectOverview(
+        req.params.projectId as string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Project overview retrieved successfully",
+        data: result,
+    });
+});
 
 
 export const ProjectController = {
@@ -133,4 +161,6 @@ export const ProjectController = {
     assignTeamToProject,
     getProjectTeams,
     getSingleProjectTeam,
+    deleteProject,
+    getProjectOverview,
 };

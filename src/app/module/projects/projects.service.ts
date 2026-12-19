@@ -1,4 +1,4 @@
-import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role } from "../../../generated/prisma/enums";
+import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus } from "../../../generated/prisma/enums";
 import httpStatus from "http-status";
 import { IAssignTeam, ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
@@ -670,6 +670,202 @@ const getSingleProjectTeam = async (
     return result;
 };
 
+
+// delete projects
+
+const deleteProject = async (
+    projectId: string,
+    user: RequestWithUser
+) => {
+    // Check project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+
+    //  Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const member = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        //  Check permission
+        const allowedRoles: OrganizationMemberRole[] = [
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+        ];
+
+        if (!allowedRoles.includes(member.organizationRole)) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to delete this project"
+            );
+        }
+    }
+
+    //  Soft delete
+    const result = await prisma.project.update({
+        where: {
+            id: projectId,
+        },
+        data: {
+            deletedAt: new Date(),
+        },
+    });
+
+    return result;
+};
+
+
+// get overview
+
+const getProjectOverview = async (
+    projectId: string,
+    user: RequestWithUser
+) => {
+    //  Check project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+        include: {
+            organization: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+            projectsTeams: {
+                where: {
+                    team: {
+                        deletedAt: null,
+                    },
+                },
+                include: {
+                    team: {
+                        select: {
+                            id: true,
+                            name: true,
+                            slug: true,
+                            description: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+
+    //  Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const member = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+    }
+
+    //  Get task statistics
+    const taskStatistics = await prisma.task.groupBy({
+        by: ["status"],
+        where: {
+            projectId,
+            deletedAt: null,
+        },
+        _count: {
+            id: true,
+        },
+    });
+
+    //  Calculate task counts
+    const totalTasks = taskStatistics.reduce(
+        (total, item) => total + item._count.id,
+        0
+    );
+
+    const getCount = (status: TaskStatus) =>
+        taskStatistics.find(item => item.status === status)?._count.id || 0;
+
+    const completedTasks = getCount(TaskStatus.DONE);
+    const todoTasks = getCount(TaskStatus.TODO);
+    const inProgressTasks = getCount(TaskStatus.IN_PROGRESS);
+    const inReviewTasks = getCount(TaskStatus.IN_REVIEW);
+    const cancelledTasks = getCount(TaskStatus.BLOCKED);
+
+    const completionPercentage = totalTasks
+        ? Number(((completedTasks / totalTasks) * 100).toFixed(2))
+        : 0;
+
+    // Return overview
+    return {
+        project: {
+            id: project.id,
+            name: project.name,
+            slug: project.slug,
+            description: project.description,
+            coverImage: project.coverImage,
+            status: project.status,
+            priority: project.priority,
+            startDate: project.startDate,
+            dueDate: project.dueDate,
+            createdAt: project.createdAt,
+        },
+
+        organization: project.organization,
+
+        assignedTeams: project.projectsTeams.map(
+            item => item.team
+        ),
+
+        taskStatistics: {
+            totalTasks,
+            completedTasks,
+            todoTasks,
+            inProgressTasks,
+            inReviewTasks,
+            cancelledTasks,
+            completionPercentage,
+        },
+    };
+};
+
 export const ProjectService = {
     createProject,
     getAllProjects,
@@ -678,4 +874,6 @@ export const ProjectService = {
     assignTeamToProject,
     getProjectTeams,
     getSingleProjectTeam,
+    deleteProject,
+    getProjectOverview,
 };
