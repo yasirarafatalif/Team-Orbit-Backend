@@ -133,4 +133,20 @@ router.get(
     ProjectController.getProjectOverview
 );
 
+
+router.get(
+    "/:projectId/statistics",
+    auth(
+        // Role.MANAGER,
+        // Role.ORGANIZATION_ADMIN,
+        // Role.ORGANIZATION_OWNER,
+        // Role.SUPER_ADMIN,
+        // Role.MEMBER
+    ),
+    validateRequest(
+        ProjectValidation.getProjectStatisticsValidationSchema
+    ),
+    ProjectController.getProjectStatistics
+);
+
 export const ProjectRoutes = router;

@@ -1,4 +1,4 @@
-import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus } from "../../../generated/prisma/enums";
+import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus, TaskPriority } from "../../../generated/prisma/enums";
 import httpStatus from "http-status";
 import { IAssignTeam, ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
@@ -866,6 +866,123 @@ const getProjectOverview = async (
     };
 };
 
+// projects getProjectStatistics
+const getProjectStatistics = async (
+    projectId: string,
+    user: RequestWithUser
+) => {
+    // Check project
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            status: true,
+            organizationId: true,
+        },
+    });
+
+    if (!project) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Project not found"
+        );
+    }
+
+    // Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const member = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: project.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+    }
+
+    // Get task statistics by status
+    const statusStatistics = await prisma.task.groupBy({
+        by: ["status"],
+        where: {
+            projectId,
+            deletedAt: null,
+        },
+        _count: {
+            id: true,
+        },
+    });
+
+    //  Get task statistics by priority
+    const priorityStatistics = await prisma.task.groupBy({
+        by: ["priority"],
+        where: {
+            projectId,
+            deletedAt: null,
+        },
+        _count: {
+            id: true,
+        },
+    });
+
+    //  Calculate total tasks
+    const totalTasks = statusStatistics.reduce(
+        (total, item) => total + item._count.id,
+        0
+    );
+
+    const getStatusCount = (status: TaskStatus) =>
+        statusStatistics.find(
+            item => item.status === status
+        )?._count.id || 0;
+
+    const getPriorityCount = (priority: TaskPriority) =>
+        priorityStatistics.find(
+            item => item.priority === priority
+        )?._count.id || 0;
+
+    const completedTasks = getStatusCount(TaskStatus.DONE);
+
+    const completionPercentage = totalTasks
+        ? Number(((completedTasks / totalTasks) * 100).toFixed(2))
+        : 0;
+
+    //  Return statistics
+    return {
+        project: {
+            id: project.id,
+            name: project.name,
+            status: project.status,
+        },
+
+        overview: {
+            totalTasks,
+            completedTasks,
+            todoTasks: getStatusCount(TaskStatus.TODO),
+            inProgressTasks: getStatusCount(TaskStatus.IN_PROGRESS),
+            inReviewTasks: getStatusCount(TaskStatus.IN_REVIEW),
+            blockedTasks: getStatusCount(TaskStatus.BLOCKED),
+            completionPercentage,
+        },
+
+        priorityStatistics: {
+            low: getPriorityCount(TaskPriority.LOW),
+            medium: getPriorityCount(TaskPriority.MEDIUM),
+            high: getPriorityCount(TaskPriority.HIGH),
+            urgent: getPriorityCount(TaskPriority.URGENT),
+        },
+    };
+};
+
 export const ProjectService = {
     createProject,
     getAllProjects,
@@ -876,4 +993,5 @@ export const ProjectService = {
     getSingleProjectTeam,
     deleteProject,
     getProjectOverview,
+    getProjectStatistics,
 };

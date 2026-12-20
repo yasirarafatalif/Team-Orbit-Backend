@@ -152,6 +152,20 @@ const getProjectOverview = catchAsync(async (req, res) => {
     });
 });
 
+const getProjectStatistics = catchAsync(async (req, res) => {
+    const result = await ProjectService.getProjectStatistics(
+        req.params.projectId as  string,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Project statistics retrieved successfully",
+        data: result,
+    });
+});
+
 
 export const ProjectController = {
     createProject,
@@ -163,4 +177,5 @@ export const ProjectController = {
     getSingleProjectTeam,
     deleteProject,
     getProjectOverview,
+    getProjectStatistics,
 };
