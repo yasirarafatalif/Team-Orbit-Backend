@@ -111,7 +111,6 @@ const addTeamMember = catchAsync(async (req: Request, res: Response) => {
 
 
 // update members role and status
-
 const updateTeamMember = catchAsync(
     async (req: Request, res: Response) => {
         const result = await TeamService.updateTeamMember(
@@ -130,6 +129,22 @@ const updateTeamMember = catchAsync(
     }
 );
 
+// delete team 
+
+const deleteTeam = catchAsync(async (req: Request, res: Response) => {
+    const { teamId } = req.params;
+    const user = req.user;
+
+    const result = await TeamService.deleteTeam(teamId as string, user as RequestWithUser);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Team deleted successfully",
+        data: result,
+    });
+});
+
 
 export const TeamController = {
     createTeam,
@@ -137,5 +152,6 @@ export const TeamController = {
     getTeamDetails,
     getTeamMembers,
     addTeamMember,
-    updateTeamMember
+    updateTeamMember,
+    deleteTeam,
 };

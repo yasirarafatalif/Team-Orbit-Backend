@@ -809,11 +809,99 @@ const updateTeamMember = async (
     });
 };
 
+// delete team
+const deleteTeam = async (
+    teamId: string,
+    user: RequestWithUser
+) => {
+    // Check team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: teamId,
+            deletedAt: null,
+            organization: {
+                deletedAt: null,
+            },
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    //  Super admin bypass
+    if (user.role !== Role.SUPER_ADMIN) {
+        //  Check organization membership
+        const member = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not a member of this organization"
+            );
+        }
+
+        //  Check permission
+        const allowedRoles : OrganizationMemberRole [] = [
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+        ];
+
+        if (!allowedRoles.includes(member.organizationRole)) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to delete this team"
+            );
+        }
+    }
+
+    //  Check active tasks
+    const activeTask = await prisma.task.findFirst({
+        where: {
+            teamId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    if (activeTask) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "This team has active tasks. Please reassign or delete those tasks first."
+        );
+    }
+
+    // Soft delete team
+    const result = await prisma.team.update({
+        where: {
+            id: teamId,
+        },
+        data: {
+            deletedAt: new Date(),
+            updatedBy: user.userId,
+        },
+    });
+
+    return result;
+};
+
 export const TeamService = {
     createTeam,
     getAllTeams,
     getTeamDetails,
     getTeamMembers,
     addTeamMember,
-    updateTeamMember
+    updateTeamMember,
+    deleteTeam,
 };

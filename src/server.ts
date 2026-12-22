@@ -9,8 +9,8 @@ const main = async () => {
     try {
         await prisma.$connect();
         console.log("Connected to the database successfully.");
-        await redisClient.connect();
-        console.log("Redis Connect Successfully.")
+        // await redisClient.connect();
+        // console.log("Redis Connect Successfully.")
         app.listen(PORT, () => {
             console.log(`Server is running on port ${PORT}`);
         })

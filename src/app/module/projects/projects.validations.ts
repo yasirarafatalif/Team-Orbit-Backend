@@ -13,7 +13,7 @@ const createProjectValidationSchema = z.object({
 
 const getAllProjectsValidationSchema = z.object({
     params: z.object({
-        organizationId: z.string().uuid(),
+        organizationId: z.string().uuid("Invalid project ID"),
     }),
     query: z.object({
         page: z.coerce.number().int().min(1).optional(),
@@ -27,13 +27,13 @@ const getAllProjectsValidationSchema = z.object({
 
 const getSingleProjectValidationSchema = z.object({
     params: z.object({
-        projectId: z.string().uuid(),
+        projectId: z.string().uuid("Invalid project ID"),
     }),
 });
 
 const updateProjectValidationSchema = z.object({
     params: z.object({
-        projectId: z.string().uuid(),
+        projectId: z.string().uuid("Invalid project ID"),
     }),
     body: z.object({
         name: z.string().trim().min(2).max(100).optional(),

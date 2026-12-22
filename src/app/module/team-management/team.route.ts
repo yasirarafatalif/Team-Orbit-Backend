@@ -56,4 +56,16 @@ router.patch(
     TeamController.updateTeamMember
 );
 
+// Delete Team API
+router.delete(
+    "/:teamId",
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(TeamValidation.deleteTeamValidationSchema),
+    TeamController.deleteTeam
+);
+
 export const TeamRoutes = router;
