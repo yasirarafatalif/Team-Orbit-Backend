@@ -1,7 +1,7 @@
 
 import httpStatus from "http-status";
-import { Role, OrganizationMemberStatus, OrganizationMemberRole, ProjectStatus } from "../../../generated/prisma/enums";
-import { ICreateTask, IGetAllTasks, IGetMyTasks, IUpdateTask } from "./task-management.interface";
+import { Role, OrganizationMemberStatus, OrganizationMemberRole, ProjectStatus, TeamMemberStatus } from "../../../generated/prisma/enums";
+import { ICreateTask, IGetAllTasks, IGetMyTasks, IGetTeamTasks, IUpdateTask } from "./task-management.interface";
 import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
@@ -674,6 +674,168 @@ const getMyTasks = async (
     };
 };
 
+// Team Task 
+const getTeamTasks = async (
+    teamId: string,
+    query: IGetTeamTasks,
+    user: RequestWithUser
+) => {
+    // Check Team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: teamId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            organizationId: true,
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    // Check Organization Membership & Permission
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        const allowedRoles: OrganizationMemberRole[] = [
+            OrganizationMemberRole.MANAGER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+        ];
+
+        const hasManagementPermission = allowedRoles.includes(
+            membership.organizationRole
+        );
+
+        // Non-management users must be active Team Members
+        if (!hasManagementPermission) {
+            const teamMembership = await prisma.teamMember.findFirst({
+                where: {
+                    teamId,
+                    userId: user.userId,
+                    status: TeamMemberStatus.ACTIVE,
+                },
+            });
+
+            if (!teamMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You do not have permission to view this team's tasks"
+                );
+            }
+        }
+    }
+
+    // Pagination
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    // Search & Filter
+    const whereConditions: Prisma.TaskWhereInput = {
+        teamId,
+        deletedAt: null,
+
+        project: {
+            deletedAt: null,
+        },
+
+        ...(query.status && {
+            status: query.status,
+        }),
+
+        ...(query.priority && {
+            priority: query.priority,
+        }),
+
+        ...(query.searchTerm && {
+            OR: [
+                {
+                    title: {
+                        contains: query.searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    description: {
+                        contains: query.searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+            ],
+        }),
+    };
+
+    // Get Tasks & Count
+    const [tasks, total] = await Promise.all([
+        prisma.task.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            include: {
+                project: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                team: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                creator: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.task.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: tasks,
+    };
+};
+
 
 
 export const TaskManagementService = {
@@ -683,4 +845,5 @@ export const TaskManagementService = {
     updateTask,
     deleteTask,
     getMyTasks,
+    getTeamTasks,
 };

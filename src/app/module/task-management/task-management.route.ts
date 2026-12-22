@@ -62,4 +62,11 @@ router.get(
     TaskManagementController.getMyTasks
 );
 
+router.get(
+    "/teams/:teamId/tasks",
+    auth(),
+    validateRequest(TaskManagementValidation.getTeamTasksZodSchema),
+    TaskManagementController.getTeamTasks
+);
+
 export const TaskManagementRoute = router;

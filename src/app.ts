@@ -12,6 +12,7 @@ import { SuperAdminRoutes } from './app/module/super_admin/super_admin.route'
 import { TeamRoutes } from './app/module/team-management/team.route'
 import { ProjectRoutes } from './app/module/projects/projects.route'
 import { TaskManagementRoute } from './app/module/task-management/task-management.route'
+import { PlanManagementRoute } from './app/module/plan-management/plan.route'
 
 const app: Application = express()
 
@@ -36,6 +37,7 @@ app.use('/api/v1/super_admin', SuperAdminRoutes)
 app.use('/api/v1/team', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)
 app.use('/api/v1/task-management', TaskManagementRoute);
+app.use('/api/v1/plan-management', PlanManagementRoute);
 
 
 // Basic route

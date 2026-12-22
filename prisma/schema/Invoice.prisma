@@ -1,0 +1,17 @@
+model Invoice {
+  id String @id @default(uuid())
+
+  invoiceNumber String @unique
+
+  paymentId String @unique
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  totalAmount Decimal @db.Decimal(12, 2)
+  currency String @default("BDT")
+
+  issuedAt DateTime @default(now())
+
+  createdAt DateTime @default(now())
+
+  @@map("invoices")
+}

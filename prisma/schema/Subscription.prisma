@@ -1,0 +1,27 @@
+
+model Subscription {
+  id String @id @default(uuid())
+
+  organizationId String
+//   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  planId String
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  status SubscriptionStatus @default(PENDING)
+
+  startDate DateTime?
+  endDate DateTime?
+  cancelAtPeriodEnd Boolean @default(false)
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, status])
+  @@index([planId])
+  @@index([endDate])
+
+  @@map("subscriptions")
+}

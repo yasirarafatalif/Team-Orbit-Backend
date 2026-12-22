@@ -34,3 +34,11 @@ export interface IGetMyTasks {
     page?: number;
     limit?: number;
 }
+
+export interface IGetTeamTasks {
+    searchTerm?: string;
+    status?: TaskStatus;
+    priority?: TaskPriority;
+    page?: number;
+    limit?: number;
+}

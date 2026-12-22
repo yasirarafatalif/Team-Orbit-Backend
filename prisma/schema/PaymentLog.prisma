@@ -1,0 +1,16 @@
+model PaymentLog {
+  id String @id @default(uuid())
+
+  paymentId String
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  event String
+  message String?
+  metadata Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([paymentId, createdAt])
+
+  @@map("payment_logs")
+}

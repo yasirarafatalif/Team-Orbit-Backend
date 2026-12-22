@@ -98,11 +98,26 @@ const getMyTasks = z.object({
     }),
 })
 
+const getTeamTasksZodSchema = z.object({
+    params: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+    }),
+
+    query: z.object({
+        searchTerm: z.string().optional(),
+        status: z.nativeEnum(TaskStatus).optional(),
+        priority: z.nativeEnum(TaskPriority).optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+    }),
+})
+
 export const TaskManagementValidation = {
     createTask,
     getAllTasks,
     getSingleTask,
     updateTask,
     deleteTaskValidationSchema,
-    getMyTasks
+    getMyTasks,
+    getTeamTasksZodSchema,
 };

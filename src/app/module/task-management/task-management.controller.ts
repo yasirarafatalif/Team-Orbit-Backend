@@ -4,7 +4,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { sendResponse } from "../../utils/sendResponse";
 import { TaskManagementService } from './task-management.service';
-import { ICreateTask } from './task-management.interface';
+import { ICreateTask, IGetTeamTasks } from './task-management.interface';
 
 
 
@@ -109,12 +109,35 @@ const getMyTasks = catchAsync(async (req, res) => {
     });
 });
 
+// Team tasks
+const getTeamTasks = catchAsync(async (req, res) => {
+    const result = await TaskManagementService.getTeamTasks(
+        req.params.teamId as string,
+        req.query as unknown as IGetTeamTasks,
+        req.user as RequestWithUser
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Team tasks retrieved successfully",
+        meta: {
+            page: result.meta.page,
+            limit: result.meta.limit,
+            total: result.meta.total,
+            totalPages: result.meta.totalPage,
+        },
+        data: result.data,
+    });
+});
+
 export const TaskManagementController = {
     createTask,
     getAllTasks,
     getSingleTask,
     updateTask,
     deleteTask,
+    getTeamTasks,
     getMyTasks,
 
 }

@@ -1,0 +1,29 @@
+model Plan {
+  id          String  @id @default(uuid())
+  name        String
+  slug        String  @unique
+  description String?
+
+  price    Decimal      @default(0) @db.Decimal(12, 2)
+  currency String       @default("BDT")
+  billingCycle BillingCycle @default(MONTHLY)
+
+  maxMembers  Int?
+  maxTeams    Int?
+  maxProjects Int?
+
+  features Json?
+
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@index([isActive])
+  @@index([sortOrder])
+
+  @@map("plans")
+}

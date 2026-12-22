@@ -104,3 +104,33 @@ enum TeamMemberStatus {
   ACTIVE
   SUSPENDED
 }
+
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentGateway {
+  SSLCOMMERZ
+  STRIPE
+  BKASH
+}
+
+enum BillingCycle {
+  FREE
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  PENDING
+  PAST_DUE
+}
