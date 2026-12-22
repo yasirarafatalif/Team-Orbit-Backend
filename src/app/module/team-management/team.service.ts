@@ -975,6 +975,133 @@ const removeTeamMember = async (
     return result;
 };
 
+// team overview statistics
+const getTeamOverview = async (
+    teamId: string,
+    user: RequestWithUser
+) => {
+    //  Check team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: teamId,
+            deletedAt: null,
+        },
+        include: {
+            organization: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+            members: {
+                include: {
+                    user: true,
+                },
+                orderBy: {
+                    joinedAt: "asc",
+                },
+            },
+            projectAssignments: {
+                where: {
+                    project: {
+                        deletedAt: null,
+                    },
+                },
+                include: {
+                    project: true,
+                },
+            },
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    //  Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const organizationMember = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!organizationMember) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have access to this team"
+            );
+        }
+    }
+
+    //  Get task statistics
+    const taskStatistics = await prisma.task.groupBy({
+        by: ["status"],
+        where: {
+            teamId,
+            deletedAt: null,
+        },
+        _count: {
+            _all: true,
+        },
+    });
+
+    // Calculate total tasks
+    const totalTasks = taskStatistics.reduce(
+        (total, item) => total + item._count._all,
+        0
+    );
+
+    // Calculate completed tasks
+    const completedTasks =
+        taskStatistics.find(
+            (item) => String(item.status) === "COMPLETED"
+        )?._count._all ?? 0;
+
+    //  Calculate completion percentage
+    const completionPercentage =
+        totalTasks > 0
+            ? Number(((completedTasks / totalTasks) * 100).toFixed(2))
+            : 0;
+
+    // Prepare overview response
+    return {
+        team: {
+            id: team.id,
+            name: team.name,
+            slug: team.slug,
+            description: team.description,
+            organization: team.organization,
+            createdAt: team.createdAt,
+            updatedAt: team.updatedAt,
+        },
+
+        members: team.members,
+
+        projects: team.projectAssignments.map(
+            (assignment) => assignment.project
+        ),
+
+        statistics: {
+            totalMembers: team.members.length,
+            totalProjects: team.projectAssignments.length,
+            totalTasks,
+            completedTasks,
+            completionPercentage,
+            tasksByStatus: taskStatistics.map((item) => ({
+                status: item.status,
+                count: item._count._all,
+            })),
+        },
+    };
+};
+
 export const TeamService = {
     createTeam,
     getAllTeams,
@@ -984,4 +1111,5 @@ export const TeamService = {
     updateTeamMember,
     deleteTeam,
     removeTeamMember,
+    getTeamOverview,
 };

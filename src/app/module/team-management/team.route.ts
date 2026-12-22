@@ -81,4 +81,12 @@ router.delete(
     TeamController.removeTeamMember
 );
 
+// Get Team Overview API
+router.get(
+    "/:teamId/overview",
+    auth(),
+    validateRequest(TeamValidation.getTeamOverviewValidationSchema),
+    TeamController.getTeamOverview
+);
+
 export const TeamRoutes = router;

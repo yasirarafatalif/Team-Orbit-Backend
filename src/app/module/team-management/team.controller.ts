@@ -166,6 +166,26 @@ const removeTeamMember = catchAsync(
     }
 ); 
 
+// team overview statistics
+const getTeamOverview = catchAsync(
+    async (req: Request, res: Response) => {
+        const { teamId } = req.params;
+        const user = req.user;
+
+        const result = await TeamService.getTeamOverview(
+            teamId as string,
+            user as RequestWithUser
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Team overview retrieved successfully",
+            data: result,
+        });
+    }
+);
+
 
 export const TeamController = {
     createTeam,
@@ -176,4 +196,5 @@ export const TeamController = {
     updateTeamMember,
     removeTeamMember,
     deleteTeam,
+    getTeamOverview
 };
