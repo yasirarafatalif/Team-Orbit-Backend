@@ -145,6 +145,27 @@ const deleteTeam = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+// remove team members
+const removeTeamMember = catchAsync(
+    async (req: Request, res: Response) => {
+        const { teamId, memberId } = req.params;
+        const user = req.user;
+
+        const result = await TeamService.removeTeamMember(
+            teamId as string,
+            memberId as string,
+            user as RequestWithUser
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Team member removed successfully",
+            data: result,
+        });
+    }
+); 
+
 
 export const TeamController = {
     createTeam,
@@ -153,5 +174,6 @@ export const TeamController = {
     getTeamMembers,
     addTeamMember,
     updateTeamMember,
+    removeTeamMember,
     deleteTeam,
 };

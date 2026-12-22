@@ -896,6 +896,85 @@ const deleteTeam = async (
     return result;
 };
 
+// remove team members
+const removeTeamMember = async (
+    teamId: string,
+    memberId: string,
+    user: RequestWithUser
+) => {
+    //  Check team
+    const team = await prisma.team.findFirst({
+        where: {
+            id: teamId,
+            deletedAt: null,
+        },
+    });
+
+    if (!team) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team not found"
+        );
+    }
+
+    // Super admin bypass
+    if (user.role !== Role.SUPER_ADMIN) {
+        //  Check organization membership
+        const organizationMember = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!organizationMember) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        // Check permission
+        const allowedRoles : OrganizationMemberRole [] = [
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+            OrganizationMemberRole.MANAGER,
+        ];
+
+        if (!allowedRoles.includes(organizationMember.organizationRole)) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to remove team members"
+            );
+        }
+    }
+
+    //  Check team member
+    const teamMember = await prisma.teamMember.findFirst({
+        where: {
+            id: memberId,
+            teamId,
+        },
+    });
+
+    if (!teamMember) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Team member not found"
+        );
+    }
+
+    //  Remove team member
+    const result = await prisma.teamMember.delete({
+        where: {
+            id: memberId,
+        },
+    });
+
+    return result;
+};
+
 export const TeamService = {
     createTeam,
     getAllTeams,
@@ -904,4 +983,5 @@ export const TeamService = {
     addTeamMember,
     updateTeamMember,
     deleteTeam,
+    removeTeamMember,
 };

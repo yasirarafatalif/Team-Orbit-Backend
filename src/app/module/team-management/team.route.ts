@@ -68,4 +68,17 @@ router.delete(
     TeamController.deleteTeam
 );
 
+// Remove Team Member API
+router.delete(
+    "/:teamId/members/:memberId",
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(TeamValidation.removeTeamMemberValidationSchema),
+    TeamController.removeTeamMember
+);
+
 export const TeamRoutes = router;

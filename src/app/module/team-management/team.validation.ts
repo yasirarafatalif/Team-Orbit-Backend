@@ -104,6 +104,12 @@ const deleteTeamValidationSchema = z.object({
     }),
 })
 
+const removeTeamMemberValidationSchema = z.object({
+    params: z.object({
+        teamId: z.string().uuid("Invalid team ID"),
+        memberId: z.string().uuid("Invalid team member ID"),
+    }),
+})
 
 export const TeamValidation = {
     createTeamSchema,
@@ -112,5 +118,6 @@ export const TeamValidation = {
     getTeamMembersSchema,
     addTeamMemberSchema,
     updateTeamMemberSchema,
+    removeTeamMemberValidationSchema,
     deleteTeamValidationSchema,
 };
