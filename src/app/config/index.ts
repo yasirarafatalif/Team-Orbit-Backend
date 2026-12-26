@@ -9,9 +9,9 @@ export default {
     node_env: process.env.NODE_ENV,
     port: process.env.PORT,
     database_url: process.env.DATABASE_URL,
-    bak_url: process.env.APP_URL,
+    back_url: process.env.BACKEND_URL,
     frontend_url: process.env.FRONTEND_URL,
-    
+
     bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS,
     jwt_access_secret: process.env.JWT_ACCESS_SECRET!,
     jwt_refresh_secret: process.env.JWT_REFRESH_SECRET!,
@@ -56,5 +56,9 @@ export default {
     cloudinary_cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
     cloudinary_api_key: process.env.CLOUDINARY_API_KEY!,
     cloudinary_api_secret: process.env.CLOUDINARY_API_SECRET!,
+
+    ssl_store_id: process.env.SSL_STORE_ID!,
+    ssl_store_password: process.env.SSL_STORE_PASSWORD!,
+    ssl_live: process.env.SSL_IS_LIVE!,
 
 }

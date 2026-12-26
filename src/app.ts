@@ -13,6 +13,8 @@ import { TeamRoutes } from './app/module/team-management/team.route'
 import { ProjectRoutes } from './app/module/projects/projects.route'
 import { TaskManagementRoute } from './app/module/task-management/task-management.route'
 import { PlanManagementRoute } from './app/module/plan-management/plan.route'
+import { SubscriptionRoute } from './app/module/subscription-management/subscription.route'
+import { PaymentRoute } from './app/module/payment-management/payment.route'
 
 const app: Application = express()
 
@@ -38,6 +40,8 @@ app.use('/api/v1/team', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)
 app.use('/api/v1/task-management', TaskManagementRoute);
 app.use('/api/v1/plan-management', PlanManagementRoute);
+app.use('/api/v1/subscription-management', SubscriptionRoute);
+app.use('/api/v1/payments-management', PaymentRoute);
 
 
 // Basic route
