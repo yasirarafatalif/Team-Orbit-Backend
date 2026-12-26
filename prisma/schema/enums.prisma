@@ -105,14 +105,13 @@ enum TeamMemberStatus {
   SUSPENDED
 }
 
-
 enum PaymentStatus {
   PENDING
   PROCESSING
   SUCCESS
   FAILED
   CANCELLED
-  REFUNDED
+  EXPIRED
 }
 
 enum PaymentGateway {

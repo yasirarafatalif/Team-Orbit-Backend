@@ -8,13 +8,12 @@ import { RequestWithUser } from "../../middleware/checkAuth";
 import { PaymentService } from "./payment.service";
 import { ICreatePayment } from "./payment.interface";
 
-const createPayment = catchAsync(async (req: Request, res: Response) => {
+const initPayment = catchAsync(async (req: Request, res: Response) => {
     const result = await PaymentService.initPayment(
         req.params.subscriptionId as string,
-        // req.body as ICreatePayment,
         req.user as RequestWithUser
     );
-
+    
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
         success: true,
@@ -71,7 +70,7 @@ const cancelPayment = catchAsync(
 // );
 
 export const PaymentController = {
-    createPayment,
+    initPayment,
     successPayment,
     failPayment,
     cancelPayment,

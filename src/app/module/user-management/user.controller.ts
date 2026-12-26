@@ -27,7 +27,8 @@ const uploadProfileImage = catchAsync(async (req: Request, res: Response) => {
 const updateProfile = catchAsync(async (req: Request, res: Response) => {
 
     const userId = req?.user?.userId;
-    const payload = req.body;
+    const payload = req?.body;
+    console.log(payload)
     if (payload === undefined || Object.keys(payload).length === 0) {
         throw new AppError(httpStatus.BAD_REQUEST, "Payload is Required.");
     }

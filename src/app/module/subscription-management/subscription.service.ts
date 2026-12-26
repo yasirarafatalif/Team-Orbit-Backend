@@ -31,7 +31,7 @@ const createSubscription = async (
             "Organization not found"
         );
     }
-    if (organization.status !== OrganizationStatus.ACTIVE ) {
+    if (organization.status !== OrganizationStatus.ACTIVE) {
         throw new AppError(
             httpStatus.NOT_FOUND,
             `Organization is ${organization.status}`
@@ -98,16 +98,38 @@ const createSubscription = async (
         );
     }
 
-    //  Create pending subscription
+    // Check current active subscription
+    const activeSubscription = await prisma.subscription.findFirst({
+        where: {
+            organizationId,
+            status: SubscriptionStatus.ACTIVE,
+        },
+        include: {
+            plan: true,
+        },
+        orderBy: {
+            createdAt: "desc",
+        },
+    });
+
+    // Prevent purchasing the same active plan
+    if (activeSubscription?.planId === payload.planId) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Your organization is already subscribed to this plan"
+        );
+    }
+
+    // Create pending subscription
     const result = await prisma.subscription.create({
         data: {
             organizationId,
             planId: payload.planId,
+            createdById: user.userId,
             status: SubscriptionStatus.PENDING,
         },
         include: {
             plan: true,
-            // organization: true,
         },
     });
 

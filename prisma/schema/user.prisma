@@ -32,6 +32,11 @@ model User {
 
   teamsMembers TeamMember[]
 
+  // Payments
+  payments Payment[] @relation("PaymentInitiatedBy")
+
+  subscriptionsCreated Subscription[] @relation("SubscriptionCreatedBy")
+
   // projects
   createdProjects Project[] @relation("ProjectCreator")
   // projectMemberships    ProjectMember[] @relation("ProjectMemberUser")
@@ -39,7 +44,7 @@ model User {
 
   // tasks
 
-  tasks         Task[]         @relation("TaskCreator")
+  tasks Task[] @relation("TaskCreator")
 
   @@unique([email])
   @@map("users")

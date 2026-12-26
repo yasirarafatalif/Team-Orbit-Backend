@@ -7,25 +7,25 @@ import { PaymentController } from "./payment.controller";
 const router = Router();
 
 router.post(
-    "/subscriptions/:subscriptionId",
+    "/subscriptions/:subscriptionId/init",
     auth(),
     validateRequest(PaymentValidation.createPayment),
-    PaymentController.createPayment
+    PaymentController.initPayment
 );
 router.post(
     "/sslcommerz/success",
-    auth(),
+    // auth(),
     PaymentController.successPayment
 );
 router.post(
     "/sslcommerz/fail",
-    auth(),
+    // auth(),
     PaymentController.failPayment
 );
 
 router.post(
     "/sslcommerz/cancel",
-    auth(),
+    // auth(),
     PaymentController.cancelPayment
 );
 

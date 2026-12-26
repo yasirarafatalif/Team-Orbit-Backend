@@ -1,9 +1,10 @@
-import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus, TaskPriority } from "../../../generated/prisma/enums";
+import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus, TaskPriority, SubscriptionStatus } from "../../../generated/prisma/enums";
 import httpStatus from "http-status";
 import { IAssignTeam, ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
+import { isAfter } from "date-fns";
 
 
 // create projects
@@ -42,13 +43,61 @@ const createProject = async (
         const allowedRoles: OrganizationMemberRole[] = [
             OrganizationMemberRole.ORGANIZATION_OWNER,
             OrganizationMemberRole.ORGANIZATION_ADMIN,
-            OrganizationMemberRole.MANAGER,
         ];
 
         if (!allowedRoles.includes(membership.organizationRole)) {
             throw new AppError(httpStatus.FORBIDDEN, "You do not have permission to create a project");
         }
-    }
+
+        // check subscription limit
+        
+        const now = new Date();
+
+        const activeSubscription = await prisma.subscription.findFirst({
+            where: {
+                organizationId,
+                status: SubscriptionStatus.ACTIVE,
+            },
+            include: {
+                plan: true,
+            },
+            orderBy: {
+                createdAt: "desc",
+            },
+        });
+
+        // Check subscription validity
+        const subscription =
+            activeSubscription &&
+                (!activeSubscription.endDate ||
+                    isAfter(activeSubscription.endDate, now))
+                ? activeSubscription
+                : null;
+
+        // Default limit without subscription = 1 project
+        const projectLimit = subscription
+            ? subscription.plan.maxProjects
+            : 1;
+
+        // null means unlimited
+        if (projectLimit !== null) {
+            const existingProjects = await prisma.project.count({
+                where: {
+                    organizationId,
+                    deletedAt: null,
+                },
+            });
+
+            if (existingProjects >= projectLimit) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    subscription
+                        ? `Your ${subscription.plan.name} allows only ${projectLimit} projects. Please upgrade your plan.`
+                        : "Without an active subscription, you can create only 1 project. Please subscribe to create more projects."
+                );
+            }
+        }
+    };
 
     //  Generate slug
     const baseSlug = payload.name
@@ -79,7 +128,6 @@ const createProject = async (
             name: payload.name,
             slug,
             description: payload.description,
-            // status: payload.status ?? ProjectStatus.PLANNING,
             priority: payload.priority ?? ProjectPriority.MEDIUM,
             startDate: payload.startDate ? new Date(payload.startDate) : null,
             dueDate: payload.dueDate ? new Date(payload.dueDate) : null,
