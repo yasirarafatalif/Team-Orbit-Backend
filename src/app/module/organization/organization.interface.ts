@@ -70,12 +70,6 @@ export interface ICreateOrganizationInvitation {
   organizationRole: "MEMBER" | "MANAGER";
 }
 
-
-export interface IRespondOrganizationInvitation {
-  token: string;
-  action: "ACCEPTED" | "DECLINED";
-}
-
 export interface IUpdateOrganizationMemberStatus {
   status?: OrganizationMemberStatus;
   organizationRole?: OrganizationMemberStatus

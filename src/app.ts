@@ -7,7 +7,7 @@ import { globalErrorHandler } from './app/middleware/globalErrorHandler'
 import { notFound } from './app/middleware/notFound'
 import { AuthRoutes } from './app/module/auth/auth.route'
 import { UserRoutes } from './app/module/user-management/user.route'
-import { OrganizationRoutes } from './app/module/organizations/organization.route'
+import { OrganizationRoutes } from './app/module/organization/organization.route'
 import { SuperAdminRoutes } from './app/module/super_admin/super_admin.route'
 import { TeamRoutes } from './app/module/team-management/team.route'
 import { ProjectRoutes } from './app/module/projects/projects.route'
@@ -15,6 +15,7 @@ import { TaskManagementRoute } from './app/module/task-management/task-managemen
 import { PlanManagementRoute } from './app/module/plan-management/plan.route'
 import { SubscriptionRoute } from './app/module/subscription-management/subscription.route'
 import { PaymentRoute } from './app/module/payment-management/payment.route'
+import { OrganizationMemberRoutes } from './app/module/organization-member/organization-member.route'
 
 const app: Application = express()
 
@@ -35,6 +36,7 @@ app.use(cookieParser())
 app.use('/api/v1/auth', AuthRoutes)
 app.use('/api/v1/user', UserRoutes)
 app.use('/api/v1/organization-requests', OrganizationRoutes)
+app.use('/api/v1/organization-member', OrganizationMemberRoutes)
 app.use('/api/v1/super_admin', SuperAdminRoutes)
 app.use('/api/v1/team', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)

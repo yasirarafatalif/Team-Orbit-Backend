@@ -140,27 +140,6 @@ const getSingleOrganization = catchAsync(
 );
 
 
-
-const createOrganizationInvitation = catchAsync(
-    async (req, res) => {
-        const { organizationId } = req.params;
-
-        const result =
-            await OrganizationServices.createOrganizationInvitation(
-                organizationId as string,
-                req.body,
-                req.user as RequestWithUser
-            );
-
-        sendResponse(res, {
-            statusCode: httpStatus.CREATED,
-            success: true,
-            message: "Organization invitation sent successfully",
-            data: result,
-        });
-    }
-);
-
 const getOrganizationInvitations = catchAsync(
     async (req, res) => {
         const { organizationId } = req.params;
@@ -211,27 +190,6 @@ const getSingleOrganizationInvitation = catchAsync(
 );
 
 
-const respondOrganizationInvitation = catchAsync(
-    async (req: Request, res: Response) => {
-        const payload = req?.body;
-        const user = req?.user;
-        const result =
-            await OrganizationServices.respondOrganizationInvitation(
-                payload,
-                user as RequestWithUser
-            );
-
-        sendResponse(res, {
-            statusCode: httpStatus.OK,
-            success: true,
-            message:
-                result.action === "ACCEPTED"
-                    ? "Organization invitation accepted successfully"
-                    : "Organization invitation declined successfully",
-            data: result,
-        });
-    }
-);
 const getOrganizationMembers = async (
     req: Request,
     res: Response
@@ -320,9 +278,7 @@ export const OrganizationController = {
     getMyOrganizations,
     getSingleOrganization,
     getAllOrganizationRequests,
-    createOrganizationInvitation,
     reviewOrganizationRequest,
-    respondOrganizationInvitation,
     getSingleOrganizationInvitation,
     getOrganizationInvitations,
     updateOrganizationMemberStatus,

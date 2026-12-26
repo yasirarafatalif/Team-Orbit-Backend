@@ -131,13 +131,6 @@ router.get(
   OrganizationController.getOrganizationInvitations
 );
 
-router.post(
-  "/organizations/:organizationId/invitations",
-  auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
-  validateRequest(OrganizationValidations.createOrganizationInvitationSchema),
-  OrganizationController.createOrganizationInvitation
-);
-
 router.get(
   "/:organizationId/my-invitations/:invitationId",
   auth(),
@@ -147,16 +140,7 @@ router.get(
   OrganizationController.getSingleOrganizationInvitation
 );
 
-router.patch(
-  "/:organizationId/invitations/:invitationId/respond",
 
-  // in future role access update
-  auth(),
-  validateRequest(
-    OrganizationValidations.respondOrganizationInvitationSchema
-  ),
-  OrganizationController.respondOrganizationInvitation
-);
 
 //Update Organization
 router.patch(
