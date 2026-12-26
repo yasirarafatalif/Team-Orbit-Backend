@@ -12,5 +12,25 @@ router.post(
     validateRequest(PaymentValidation.createPayment),
     PaymentController.createPayment
 );
+router.post(
+    "/sslcommerz/success",
+    auth(),
+    PaymentController.successPayment
+);
+router.post(
+    "/sslcommerz/fail",
+    auth(),
+    PaymentController.failPayment
+);
 
+router.post(
+    "/sslcommerz/cancel",
+    auth(),
+    PaymentController.cancelPayment
+);
+
+// router.post(
+//     "/sslcommerz/ipn",
+//     PaymentController.ipnPayment
+// );
 export const PaymentRoute = router;

@@ -15,21 +15,20 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import SSLCommerzPayment from "sslcommerz-lts";
+import { ISSLCOMMERZSuccessPayload } from "./payment.interface";
+import axios from "axios";
 
-const createPayment = async (
+const storeId = config.ssl_store_id;
+const storePassword = config.ssl_store_password;
+const isLive = String(config.ssl_live).toLowerCase() === "true";
+
+const initPayment = async (
     subscriptionId: string,
     user: RequestWithUser
 ) => {
-
-    const storeId = config.ssl_store_id;
-    const storePassword = config.ssl_store_password;
-
     if (!storeId || !storePassword) {
         throw new Error("SSLCommerz credentials are missing");
     }
-
-    const isLive = String(config.ssl_live).toLowerCase() === "true";
-
     const sslcz = new SSLCommerzPayment(
         storeId,
         storePassword,
@@ -123,29 +122,10 @@ const createPayment = async (
             "Please update your name, email and contact number before payment"
         );
     }
-
-    //  Generate transaction ID
+    // Generate transaction ID
     const transactionId = `TEAMORBIT-${randomUUID()}`;
 
-    // Find existing payment for this subscription
-    const existingPayment = await prisma.payment.findFirst({
-        where: {
-            subscriptionId,
-            status: {
-                in: [
-                    PaymentStatus.PENDING,
-                    PaymentStatus.PROCESSING,
-                    PaymentStatus.FAILED,
-                    PaymentStatus.CANCELLED,
-                ],
-            },
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
-
-    // Prevent duplicate successful payment
+    // Check successful payment
     const successfulPayment = await prisma.payment.findFirst({
         where: {
             subscriptionId,
@@ -160,74 +140,104 @@ const createPayment = async (
         );
     }
 
-    // Return existing active payment URL
-    if (
-        existingPayment?.status === PaymentStatus.PROCESSING &&
-        existingPayment.paymentUrl
-    ) {
-        return {
-            paymentId: existingPayment.id,
-            transactionId: existingPayment.transactionId,
-            paymentUrl: existingPayment.paymentUrl,
-        };
-    }
-
-    //  Create payment in database
-    const payment = await prisma.payment.create({
-        data: {
+    // Find existing payment
+    const existingPayment = await prisma.payment.findFirst({
+        where: {
             subscriptionId,
-            transactionId,
-            amount: subscription.plan.price,
-            currency: subscription.plan.currency,
-            gateway: PaymentGateway.SSLCOMMERZ,
-            status: PaymentStatus.PENDING,
-
-            logs: {
-                create: {
-                    event: "PAYMENT_CREATED",
-                    message: "Payment record created successfully",
-                },
-            },
+        },
+        orderBy: {
+            createdAt: "desc",
         },
     });
 
+    // Do not overwrite an active payment session
+    if (existingPayment?.status === PaymentStatus.PROCESSING) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "A payment session is already processing"
+        );
+    }
+
+    // Create or update payment
+    let payment;
+
+    if (existingPayment) {
+        payment = await prisma.payment.update({
+            where: {
+                id: existingPayment.id,
+            },
+            data: {
+                transactionId,
+                amount: subscription.plan.price,
+                currency: subscription.plan.currency,
+                gateway: PaymentGateway.SSLCOMMERZ,
+                status: PaymentStatus.PENDING,
+                paidAt: null,
+                failedAt: null,
+
+                logs: {
+                    create: {
+                        event: "PAYMENT_REINITIALIZED",
+                        message: "Payment attempt reinitialized",
+                    },
+                },
+            },
+        });
+    } else {
+        payment = await prisma.payment.create({
+            data: {
+                subscriptionId,
+                transactionId,
+                amount: subscription.plan.price,
+                currency: subscription.plan.currency,
+                gateway: PaymentGateway.SSLCOMMERZ,
+                status: PaymentStatus.PENDING,
+
+                logs: {
+                    create: {
+                        event: "PAYMENT_CREATED",
+                        message: "Payment record created successfully",
+                    },
+                },
+            },
+        });
+    }
+
+    // SSLCommerz initialization data
+    const data = {
+        total_amount: amount,
+        currency: subscription.plan.currency,
+        tran_id: transactionId,
+
+        success_url: `${config.back_url}/api/v1/payments-management/sslcommerz/success`,
+        fail_url: `${config.back_url}/api/v1/payments-management/sslcommerz/fail`,
+        cancel_url: `${config.back_url}/api/v1/payments-management/sslcommerz/cancel`,
+        ipn_url: `${config.back_url}/api/v1/payments-management/sslcommerz/ipn`,
+
+        shipping_method: "NO",
+
+        product_name: subscription.plan.name,
+        product_category: "SaaS Subscription",
+        product_profile: "general",
+
+        cus_name: customer.name,
+        cus_email: customer.email,
+        cus_phone: customer.contactNumber,
+
+        cus_add1: customer.address || "Not Provided",
+        cus_add2: "",
+        cus_city: "Dhaka",
+        cus_state: "Dhaka",
+        cus_postcode: "1230",
+        cus_country: "Bangladesh",
+
+        value_a: subscription.id,
+        value_b: subscription.organizationId,
+        value_c: payment.id,
+    };
+
+    // Initialize SSLCommerz
     try {
-
-        //  SSLCommerz initialization data
-        const data = {
-            total_amount: amount,
-            currency: subscription.plan.currency,
-            tran_id: transactionId,
-
-            success_url: `${config.back_url}/api/v1/payments/sslcommerz/success`,
-            fail_url: `${config.back_url}/api/v1/payments/sslcommerz/fail`,
-            cancel_url: `${config.back_url}/api/v1/payments/sslcommerz/cancel`,
-            ipn_url: `${config.back_url}/api/v1/payments/sslcommerz/ipn`,
-
-            shipping_method: "NO",
-
-            product_name: subscription.plan.name,
-            product_category: "SaaS Subscription",
-            product_profile: "general",
-
-            cus_name: customer.name,
-            cus_email: customer.email,
-            cus_phone: customer.contactNumber,
-
-            cus_add1: customer.address || "Not Provided",
-            cus_add2: "",
-            cus_city: "Dhaka",
-            cus_state: "Dhaka",
-            cus_postcode: "1230",
-            cus_country: "Bangladesh",
-
-            value_a: subscription.id,
-            value_b: subscription.organizationId,
-            value_c: payment.id,
-        };
-
-
-        //  Initialize SSLCommerz
         const gatewayResponse = await sslcz.init(data);
 
         if (
@@ -237,36 +247,29 @@ const createPayment = async (
             throw new Error("SSLCommerz session initialization failed");
         }
 
-        //  Update payment with gateway URL
         await prisma.payment.update({
             where: {
                 id: payment.id,
             },
             data: {
-                paymentUrl: gatewayResponse.GatewayPageURL,
                 status: PaymentStatus.PROCESSING,
 
                 logs: {
                     create: {
                         event: "PAYMENT_INITIALIZED",
-                        message: "SSLCommerz payment session initialized successfully",
+                        message: "SSLCommerz session initialized successfully",
                     },
                 },
             },
         });
-        // console.log(gatewayResponse.GatewayPageURL)
 
-        //  Return payment information
         return {
             paymentId: payment.id,
             transactionId,
             paymentUrl: gatewayResponse.GatewayPageURL,
         };
 
-
     } catch (error) {
-
-        //  Mark payment as failed if gateway initialization fails
         await prisma.payment.update({
             where: {
                 id: payment.id,
@@ -289,8 +292,285 @@ const createPayment = async (
             "Unable to initialize SSLCommerz payment"
         );
     }
+
+
+};
+
+const successPayment = async (
+    payload: ISSLCOMMERZSuccessPayload
+) => {
+    const { val_id, tran_id } = payload;
+
+    //  Validate callback payload
+    if (!val_id || !tran_id) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Invalid payment callback data"
+        );
+    }
+    const isLive =
+        String(config.ssl_live).toLowerCase() === "true";
+
+
+    // SSLCommerz validation
+    const verifyResponse = await axios.get(
+        "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php",
+        {
+            params: {
+                val_id,
+                store_id: config.ssl_store_id,
+                store_passwd: config.ssl_store_password,
+                format: "json",
+            },
+        },
+    );
+
+    const verifyData = verifyResponse.data;
+
+    //  Check verification status
+    if (verifyData.status !== "VALID") {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Payment validation failed"
+        );
+    }
+    const payment = await prisma.payment.findUnique({
+        where: {
+            transactionId: tran_id,
+        },
+    });
+
+    if (!payment) {
+        throw new AppError(httpStatus.NOT_FOUND, "Payment not found.");
+    }
+    //  Calculate subscription duration
+    const now = new Date();
+    const endDate = new Date(now);
+
+    //  Update database atomically
+    const result = await prisma.$transaction(async (tx) => {
+
+        // Recheck payment inside transaction
+        const currentPayment = await tx.payment.findUnique({
+            where: {
+                id: payment.id,
+            },
+        });
+
+        if (!currentPayment) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Payment not found"
+            );
+        }
+
+        // Protect against duplicate callback
+        if (currentPayment.status === PaymentStatus.SUCCESS) {
+            return {
+                alreadyProcessed: true,
+                paymentId: currentPayment.id,
+            };
+        }
+
+        if (
+            currentPayment.status !== PaymentStatus.PENDING &&
+            currentPayment.status !== PaymentStatus.PROCESSING
+        ) {
+            throw new AppError(
+                httpStatus.BAD_REQUEST,
+                "Payment is no longer processable"
+            );
+        }
+
+        // Update payment
+        await tx.payment.update({
+            where: {
+                id: currentPayment.id,
+            },
+            data: {
+                status: PaymentStatus.SUCCESS,
+                gatewayTransactionId: verifyData.bank_tran_id,
+                paidAt: now,
+
+                logs: {
+                    create: {
+                        event: "PAYMENT_SUCCESS",
+                        message: "Payment successfully verified by SSLCommerz",
+                        metadata: verifyData,
+                    },
+                },
+            },
+        });
+
+        // Activate subscription
+        await tx.subscription.update({
+            where: {
+                id: payload.value_a,
+            },
+            data: {
+                status: SubscriptionStatus.ACTIVE,
+                startDate: now,
+                endDate,
+            },
+        });
+
+        // Create invoice
+        const invoice = await tx.invoice.create({
+            data: {
+                invoiceNumber: `INV-${randomUUID()}`,
+                paymentId: currentPayment.id,
+                totalAmount: currentPayment.amount,
+                currency: currentPayment.currency,
+            },
+        });
+
+        return {
+            alreadyProcessed: false,
+            paymentId: currentPayment.id,
+            subscriptionId: payload.value_a,
+            invoiceId: invoice.id,
+        };
+    });
+
+    return {
+        success: true,
+        message: result.alreadyProcessed
+            ? "Payment already verified"
+            : "Payment verified successfully",
+        ...result,
+    };
+};
+
+const failPayment = async (payload: any) => {
+    const { tran_id } = payload;
+
+    if (!tran_id) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Transaction ID is required"
+        );
+    }
+
+    const payment = await prisma.payment.findUnique({
+        where: {
+            transactionId: tran_id,
+        },
+    });
+
+    if (!payment) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Payment not found"
+        );
+    }
+
+    if (payment.status === PaymentStatus.SUCCESS) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Payment is already successful"
+        );
+    }
+
+    if (
+        payment.status === PaymentStatus.FAILED ||
+        payment.status === PaymentStatus.CANCELLED
+    ) {
+        return {
+            success: true,
+            message: "Payment already processed",
+        };
+    }
+
+    await prisma.payment.update({
+        where: {
+            id: payment.id,
+        },
+        data: {
+            status: PaymentStatus.FAILED,
+            failedAt: new Date(),
+
+            logs: {
+                create: {
+                    event: "PAYMENT_FAILED",
+                    message: "SSLCommerz payment failed",
+                    metadata: payload,
+                },
+            },
+        },
+    });
+
+    return {
+        success: true,
+        message: "Payment marked as failed",
+    };
+};
+
+const cancelPayment = async (payload: any) => {
+    const { tran_id } = payload;
+
+    if (!tran_id) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Transaction ID is required"
+        );
+    }
+
+    const payment = await prisma.payment.findUnique({
+        where: {
+            transactionId: tran_id,
+        },
+    });
+
+    if (!payment) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Payment not found"
+        );
+    }
+
+    if (payment.status === PaymentStatus.SUCCESS) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Payment is already successful"
+        );
+    }
+
+    if (
+        payment.status === PaymentStatus.FAILED ||
+        payment.status === PaymentStatus.CANCELLED
+    ) {
+        return {
+            success: true,
+            message: "Payment already processed",
+        };
+    }
+
+    await prisma.payment.update({
+        where: {
+            id: payment.id,
+        },
+        data: {
+            status: PaymentStatus.CANCELLED,
+
+            logs: {
+                create: {
+                    event: "PAYMENT_CANCELLED",
+                    message: "Customer cancelled the payment",
+                    metadata: payload,
+                },
+            },
+        },
+    });
+
+    return {
+        success: true,
+        message: "Payment cancelled successfully",
+    };
 };
 
 export const PaymentService = {
-    createPayment,
+    initPayment,
+    successPayment,
+    failPayment,
+    cancelPayment,
 };
