@@ -589,6 +589,27 @@ const renewSubscription = async (
     });
     return result;
 };
+// Expire subscriptions
+const expireSubscriptions = async () => {
+    const now = new Date();
+
+    const result = await prisma.subscription.updateMany({
+        where: {
+            status: SubscriptionStatus.ACTIVE,
+            endDate: {
+                lte: now,
+            },
+        },
+        data: {
+            status: SubscriptionStatus.EXPIRED,
+        },
+    });
+
+    return {
+        expiredCount: result.count,
+        message: `${result.count} subscription(s) expired successfully`,
+    };
+};
 
 export const SubscriptionService = {
     createSubscription,
@@ -597,4 +618,5 @@ export const SubscriptionService = {
     cancelSubscription,
     resumeSubscription,
     renewSubscription,
+    expireSubscriptions,
 };
