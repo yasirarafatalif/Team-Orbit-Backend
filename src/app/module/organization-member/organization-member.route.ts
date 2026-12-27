@@ -19,6 +19,20 @@ router.post(
     OrganizationMemberController.inviteMember
 );
 
+// Get organization invitations
+router.get(
+    "/organizations/:organizationId/invitations",
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(
+        OrganizationMemberValidation.getOrganizationInvitations
+    ),
+    OrganizationMemberController.getOrganizationInvitations
+);
+
 router.post(
     "/invitations/:invitationId/respond",
     auth(),
@@ -27,6 +41,21 @@ router.post(
     ),
     OrganizationMemberController.respondMemberInvitation
 );
+
+// Cancel organization invitation
+router.delete(
+    "/organizations/:organizationId/invitations/:invitationId",
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
+    validateRequest(
+        OrganizationMemberValidation.deleteOrganizationInvitation
+    ),
+    OrganizationMemberController.deleteOrganizationInvitation
+);
+
 
 // update single organizations member status and role
 router.patch(

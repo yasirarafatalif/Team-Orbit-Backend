@@ -4,6 +4,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { OrganizationMemberService } from './organization-member.service';
+import { IGetOrganizationInvitationsQuery } from './organization-member.interface';
 
 const inviteMember = catchAsync(
     async (req: Request, res: Response) => {
@@ -87,10 +88,55 @@ const removeOrganizationMember = catchAsync(
 );
 
 
+// CANCEL ORGANIZATION INVITATION
+
+const deleteOrganizationInvitation = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationMemberService.deleteOrganizationInvitation(
+                req.params.organizationId as string,
+                req.params.invitationId as string,
+                req?.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Invitation cancelled successfully",
+            data: result,
+        });
+    }
+);
+
+
+// GET ORGANIZATION INVITATIONS
+
+const getOrganizationInvitations = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationMemberService.getOrganizationInvitations(
+                req.params.organizationId as string,
+                req.query as unknown as IGetOrganizationInvitationsQuery,
+                req?.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization invitations retrieved successfully",
+            data: result,
+        });
+    }
+);
+
+
+
 
 export const OrganizationMemberController = {
     inviteMember,
     respondMemberInvitation,
     updateOrganizationMemberStatus,
     removeOrganizationMember,
+    deleteOrganizationInvitation,
+    getOrganizationInvitations,
 }

@@ -2,7 +2,7 @@ import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IInviteMember, IRespondOrganizationInvitation, IUpdateOrganizationMemberStatus } from "./organization-member.interface";
+import { IGetOrganizationInvitationsQuery, IInviteMember, IRespondOrganizationInvitation, IUpdateOrganizationMemberStatus } from "./organization-member.interface";
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus } from '../../../generated/prisma/enums';
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
@@ -103,7 +103,7 @@ const inviteMember = async (
     // No subscription or expired subscription = 5 members
     const memberLimit = subscription
         ? subscription.plan.maxMembers
-        : 3;
+        : 5;
 
     // null means unlimited
     if (memberLimit !== null) {
@@ -497,6 +497,111 @@ const respondMemberInvitation = async (
     return result;
 };
 
+// canceled member invitations
+const deleteOrganizationInvitation = async (
+    organizationId: string,
+    invitationId: string,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+
+        // Check organization
+        const organization = await tx.organization.findFirst({
+            where: {
+                id: organizationId,
+                deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!organization) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization not found"
+            );
+        }
+
+        // Verify requester permission
+        if (user.role !== Role.SUPER_ADMIN) {
+            const requesterMembership =
+                await tx.organizationMember.findFirst({
+                    where: {
+                        organizationId,
+                        userId: user.userId,
+                        status: OrganizationMemberStatus.ACTIVE,
+                    },
+                    select: {
+                        organizationRole: true,
+                    },
+                });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not an active member of this organization"
+                );
+            }
+
+            const allowedRoles: OrganizationMemberRole[] = [
+                OrganizationMemberRole.ORGANIZATION_OWNER,
+                OrganizationMemberRole.ORGANIZATION_ADMIN,
+            ];
+
+            if (
+                !allowedRoles.includes(
+                    requesterMembership.organizationRole
+                )
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You don't have permission to cancel invitations"
+                );
+            }
+        }
+
+        // Find invitation
+        const invitation = await tx.organizationInvitation.findFirst({
+            where: {
+                id: invitationId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                status: true,
+            },
+        });
+
+        if (!invitation) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Invitation not found"
+            );
+        }
+
+        if (invitation.status !== OrganizationInvitationStatus.PENDING) {
+            throw new AppError(
+                httpStatus.CONFLICT,
+                "Only pending invitations can be cancelled"
+            );
+        }
+
+        // Cancel invitation
+        await tx.organizationInvitation.delete({
+            where: {
+                id: invitation.id,
+            },
+        });
+
+        return {
+            invitationId: invitation.id,
+            message: "Invitation deleted successfully",
+        };
+    });
+};
+
 // update single organizations member status and role
 const updateOrganizationMemberStatus = async (
     organizationId: string,
@@ -835,9 +940,131 @@ const removeOrganizationMember = async (
     });
 };
 
+// get members invitation
+const getOrganizationInvitations = async (
+    organizationId: string,
+    query: IGetOrganizationInvitationsQuery,
+    user: RequestWithUser
+) => {
+    const {
+        page = 1,
+        limit = 10,
+        search,
+        status,
+    } = query;
+
+    // Check organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+            status: OrganizationStatus.ACTIVE,
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    // Verify requester permission
+    if (user.role !== Role.SUPER_ADMIN) {
+        const requesterMembership =
+            await prisma.organizationMember.findFirst({
+                where: {
+                    organizationId,
+                    userId: user.userId,
+                    status: OrganizationMemberStatus.ACTIVE,
+                },
+                select: {
+                    organizationRole: true,
+                },
+            });
+
+        if (!requesterMembership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You are not an active member of this organization"
+            );
+        }
+
+        const allowedRoles: OrganizationMemberRole[] = [
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+        ];
+
+        if (
+            !allowedRoles.includes(
+                requesterMembership.organizationRole
+            )
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You don't have permission to view organization invitations"
+            );
+        }
+    }
+
+    // Build filters
+    const where = {
+        organizationId,
+        ...(status && { status }),
+        ...(search && {
+            email: {
+                contains: search,
+                mode: "insensitive" as const,
+            },
+        }),
+    };
+
+    const skip = (page - 1) * limit;
+
+    const [invitations, total] = await Promise.all([
+        prisma.organizationInvitation.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            select: {
+                id: true,
+                email: true,
+                organizationRole: true,
+                status: true,
+                invitedById: true,
+                expiresAt: true,
+                createdAt: true,
+            },
+        }),
+
+        prisma.organizationInvitation.count({
+            where,
+        }),
+    ]);
+
+    return {
+        data: invitations,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+    };
+};
+
+
 export const OrganizationMemberService = {
     inviteMember,
     respondMemberInvitation,
     updateOrganizationMemberStatus,
     removeOrganizationMember,
+    deleteOrganizationInvitation,
+    getOrganizationInvitations,
 }
