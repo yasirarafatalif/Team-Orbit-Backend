@@ -18,7 +18,7 @@ import { RequestWithUser } from "../../middleware/checkAuth";
 import SSLCommerzPayment from "sslcommerz-lts";
 import { ISSLCOMMERZSuccessPayload } from "./payment.interface";
 import axios from "axios";
-import { addMinutes, addMonths, addYears } from "date-fns";
+import { addMinutes, addMonths, addYears, isAfter } from "date-fns";
 
 const storeId = config.ssl_store_id;
 const storePassword = config.ssl_store_password;
@@ -98,20 +98,54 @@ const initPayment = async (
     const now = new Date();
 
     // Free plan: No payment required
-    if (subscription.plan.billingCycle === BillingCycle.FREE && amount === 0) {
+    // Free plan: No payment required
+    if (
+        subscription.plan.billingCycle === BillingCycle.FREE &&
+        amount === 0
+    ) {
+        const activatedSubscription = await prisma.$transaction(async (tx) => {
+            // Find the latest valid subscription of this organization
+            const previousActiveSubscription = await tx.subscription.findFirst({
+                where: {
+                    organizationId: subscription.organizationId,
+                    status: SubscriptionStatus.ACTIVE,
+                    id: {
+                        not: subscriptionId,
+                    },
+                    endDate: {
+                        gt: now,
+                    },
+                },
+                orderBy: {
+                    endDate: "desc",
+                },
+            });
 
-        const activatedSubscription = await prisma.subscription.update({
-            where: {
-                id: subscriptionId,
-            },
-            data: {
-                status: SubscriptionStatus.ACTIVE,
-                startDate: new Date(),
-                endDate: addMonths(now, 1),
-            },
-            include: {
-                plan: true,
-            },
+            // Determine start date
+            const startDate =
+                previousActiveSubscription?.endDate &&
+                    isAfter(previousActiveSubscription.endDate, now)
+                    ? previousActiveSubscription.endDate
+                    : now;
+
+            // Free plan duration
+            // const endDate = addMonths(startDate, 1);
+            const endDate = addMinutes(startDate, 5);
+
+            // Activate subscription
+            return await tx.subscription.update({
+                where: {
+                    id: subscriptionId,
+                },
+                data: {
+                    status: SubscriptionStatus.ACTIVE,
+                    startDate,
+                    endDate,
+                },
+                include: {
+                    plan: true,
+                },
+            });
         });
 
         return {
@@ -329,16 +363,17 @@ const successPayment = async (
 ) => {
     const { val_id, tran_id } = payload;
 
-    //  Validate callback payload
+    // Validate callback payload
     if (!val_id || !tran_id) {
         throw new AppError(
             httpStatus.BAD_REQUEST,
             "Invalid payment callback data"
         );
-    };
+    }
+
     if (!storeId || !storePassword) {
         throw new Error("SSLCommerz credentials are missing");
-    };
+    }
 
     // SSLCommerz validation
     const verifyResponse = await axios.get(
@@ -350,18 +385,20 @@ const successPayment = async (
                 store_passwd: config.ssl_store_password,
                 format: "json",
             },
-        },
+        }
     );
 
     const verifyData = verifyResponse.data;
 
-    //  Check verification status
+    // Check verification status
     if (verifyData.status !== "VALID") {
         throw new AppError(
             httpStatus.BAD_REQUEST,
             "Payment validation failed"
         );
     }
+
+    // Find payment
     const payment = await prisma.payment.findUnique({
         where: {
             transactionId: tran_id,
@@ -378,36 +415,11 @@ const successPayment = async (
     if (!payment) {
         throw new AppError(
             httpStatus.NOT_FOUND,
-            "Payment not found."
+            "Payment not found"
         );
     }
 
-    // Calculate subscription duration
-    const now = new Date();
-
-    let endDate: Date | null = null;
-
-    switch (payment.subscription.plan.billingCycle) {
-        case BillingCycle.MONTHLY:
-            endDate = addMonths(now, 1);
-            break;
-
-        case BillingCycle.YEARLY:
-            endDate = addYears(now, 1);
-            break;
-
-        case BillingCycle.FREE:
-            endDate = addMonths(now, 1);
-            break;
-
-        default:
-            throw new AppError(
-                httpStatus.BAD_REQUEST,
-                "Invalid subscription billing cycle."
-            );
-    }
-
-    //  Update database atomically
+    // Update database atomically
     const result = await prisma.$transaction(async (tx) => {
 
         // Recheck payment inside transaction
@@ -442,6 +454,56 @@ const successPayment = async (
             );
         }
 
+        const now = new Date();
+
+        // Find the latest valid subscription of this organization
+        const activeSubscription = await tx.subscription.findFirst({
+            where: {
+                organizationId: payment.subscription.organizationId,
+                status: SubscriptionStatus.ACTIVE,
+                id: {
+                    not: payment.subscriptionId,
+                },
+                endDate: {
+                    gt: now,
+                },
+            },
+            orderBy: {
+                endDate: "desc",
+            },
+        });
+
+        // Calculate new subscription start date
+        const startDate =
+            activeSubscription?.endDate &&
+                isAfter(activeSubscription.endDate, now)
+                ? activeSubscription.endDate
+                : now;
+
+        // Calculate subscription duration
+        let endDate: Date;
+
+        switch (payment.subscription.plan.billingCycle) {
+            case BillingCycle.MONTHLY:
+                endDate = addMonths(startDate, 1);
+                break;
+
+            case BillingCycle.YEARLY:
+                endDate = addYears(startDate, 1);
+                break;
+
+            case BillingCycle.FREE:
+                // endDate = addMonths(startDate, 1);
+                endDate = addMinutes(startDate, 5);
+                break;
+
+            default:
+                throw new AppError(
+                    httpStatus.BAD_REQUEST,
+                    "Invalid subscription billing cycle"
+                );
+        }
+
         // Update payment
         await tx.payment.update({
             where: {
@@ -462,14 +524,14 @@ const successPayment = async (
             },
         });
 
-        // Activate subscription
+        // Activate subscription with correct billing period
         await tx.subscription.update({
             where: {
                 id: payment.subscriptionId,
             },
             data: {
                 status: SubscriptionStatus.ACTIVE,
-                startDate: now,
+                startDate,
                 endDate,
             },
         });
@@ -487,8 +549,10 @@ const successPayment = async (
         return {
             alreadyProcessed: false,
             paymentId: currentPayment.id,
-            subscriptionId: payload.value_a,
+            subscriptionId: payment.subscriptionId,
             invoiceId: invoice.id,
+            startDate,
+            endDate,
         };
     });
 

@@ -42,7 +42,7 @@ app.use('/api/v1/team', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)
 app.use('/api/v1/task-management', TaskManagementRoute);
 app.use('/api/v1/plan-management', PlanManagementRoute);
-app.use('/api/v1/subscription', SubscriptionRoute);
+app.use("/api/v1/billing/subscriptions", SubscriptionRoute);
 app.use('/api/v1/payments-management', PaymentRoute);
 
 

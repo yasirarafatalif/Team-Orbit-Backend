@@ -10,6 +10,41 @@ const createSubscription = z.object({
     }),
 });
 
+const getCurrentSubscription = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+});
+
+const getSubscriptionHistory = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+});
+
+const cancelSubscription = z.object({
+    params: z.object({
+        subscriptionId: z.string().uuid("Invalid subscription ID"),
+    }),
+});
+
+const resumeSubscription = z.object({
+    params: z.object({
+        subscriptionId: z.string().uuid("Invalid subscription ID"),
+    }),
+});
+
+const renewSubscription = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+    }),
+});
+
 export const SubscriptionValidation = {
     createSubscription,
+    getCurrentSubscription,
+    getSubscriptionHistory,
+    cancelSubscription,
+    resumeSubscription,
+    renewSubscription,
 };
