@@ -130,6 +130,22 @@ const getOrganizationInvitations = catchAsync(
 );
 
 
+const getMyInvitations = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationMemberService.getMyInvitations(
+                req.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Your invitations retrieved successfully",
+            data: result,
+        });
+    }
+);
+
 
 
 export const OrganizationMemberController = {
@@ -138,5 +154,6 @@ export const OrganizationMemberController = {
     updateOrganizationMemberStatus,
     removeOrganizationMember,
     deleteOrganizationInvitation,
+    getMyInvitations,
     getOrganizationInvitations,
 }

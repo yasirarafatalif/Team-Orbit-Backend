@@ -72,6 +72,7 @@ const getOrganizationInvitations = z.object({
 
 
 
+
 export const OrganizationMemberValidation = {
     inviteMember,
     respondOrganizationInvitation,

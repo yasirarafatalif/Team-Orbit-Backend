@@ -25,3 +25,6 @@ export interface IGetOrganizationInvitationsQuery {
   search?: string;
   status?: OrganizationInvitationStatus;
 }
+export interface IMyInvitations {
+    email: string;
+}

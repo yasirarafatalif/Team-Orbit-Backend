@@ -3,7 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 import { IGetOrganizationInvitationsQuery, IInviteMember, IRespondOrganizationInvitation, IUpdateOrganizationMemberStatus } from "./organization-member.interface";
-import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus } from '../../../generated/prisma/enums';
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus, UserStatus } from '../../../generated/prisma/enums';
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
 
@@ -1059,6 +1059,67 @@ const getOrganizationInvitations = async (
     };
 };
 
+// get my invitations
+const getMyInvitations = async (user: RequestWithUser) => {
+    // Find logged-in user
+    const currentUser = await prisma.user.findUnique({
+        where: {
+            id: user.userId,
+            status: UserStatus.ACTIVE
+        },
+        select: {
+            id: true,
+            email: true,
+        },
+    });
+
+    if (!currentUser) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found"
+        );
+    }
+
+    // Find invitations by logged-in user's email
+    const invitations = await prisma.organizationInvitation.findMany({
+        where: {
+            email: {
+                equals: currentUser.email,
+                mode: "insensitive",
+            },
+        },
+        select: {
+            id: true,
+            email: true,
+            organizationRole: true,
+            status: true,
+            expiresAt: true,
+            createdAt: true,
+
+            organization: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                },
+            },
+
+            invitedBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+        },
+        orderBy: {
+            createdAt: "desc",
+        },
+    });
+
+    return invitations;
+};
+
 
 export const OrganizationMemberService = {
     inviteMember,
@@ -1067,4 +1128,5 @@ export const OrganizationMemberService = {
     removeOrganizationMember,
     deleteOrganizationInvitation,
     getOrganizationInvitations,
+    getMyInvitations,
 }
