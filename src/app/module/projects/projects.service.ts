@@ -5,6 +5,8 @@ import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { isAfter } from "date-fns";
+import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
+import { checkOrganizationProjectLimit } from "../../utils/project.utils";
 
 
 // create projects
@@ -24,81 +26,18 @@ const createProject = async (
 
     if (!organization) {
         throw new AppError(httpStatus.NOT_FOUND, "Organization not found or inactive.");
-    }
-
-    //  Check organization membership and permission
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!membership) {
-            throw new AppError(httpStatus.FORBIDDEN, "You are not an active member of this organization");
-        }
-
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
-
-        if (!allowedRoles.includes(membership.organizationRole)) {
-            throw new AppError(httpStatus.FORBIDDEN, "You do not have permission to create a project");
-        }
-
-        // check subscription limit
-        
-        const now = new Date();
-
-        const activeSubscription = await prisma.subscription.findFirst({
-            where: {
-                organizationId,
-                status: SubscriptionStatus.ACTIVE,
-            },
-            include: {
-                plan: true,
-            },
-            orderBy: {
-                createdAt: "desc",
-            },
-        });
-
-        // Check subscription validity
-        const subscription =
-            activeSubscription &&
-                (!activeSubscription.endDate ||
-                    isAfter(activeSubscription.endDate, now))
-                ? activeSubscription
-                : null;
-
-        // Default limit without subscription = 1 project
-        const projectLimit = subscription
-            ? subscription.plan.maxProjects
-            : 1;
-
-        // null means unlimited
-        if (projectLimit !== null) {
-            const existingProjects = await prisma.project.count({
-                where: {
-                    organizationId,
-                    deletedAt: null,
-                },
-            });
-
-            if (existingProjects >= projectLimit) {
-                throw new AppError(
-                    httpStatus.FORBIDDEN,
-                    subscription
-                        ? `Your ${subscription.plan.name} allows only ${projectLimit} projects. Please upgrade your plan.`
-                        : "Without an active subscription, you can create only 1 project. Please subscribe to create more projects."
-                );
-            }
-        }
     };
 
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    );
+    await checkOrganizationProjectLimit(
+        prisma,
+        organizationId
+    );
     //  Generate slug
     const baseSlug = payload.name
         .toLowerCase()

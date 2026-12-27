@@ -14,3 +14,8 @@ export interface ISSLCOMMERZSuccessPayload {
     value_b?: string;
     value_c?: string;
 }
+
+export interface IPaymentHistoryQuery {
+    page?: string;
+    limit?: string;
+}

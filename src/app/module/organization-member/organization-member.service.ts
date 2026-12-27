@@ -6,6 +6,7 @@ import { IGetOrganizationInvitationsQuery, IInviteMember, IRespondOrganizationIn
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus, UserStatus } from '../../../generated/prisma/enums';
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
+import { checkOrganizationMemberLimit } from '../../utils/organization-member.utils';
 
 const inviteMember = async (
     organizationId: string,
@@ -78,63 +79,68 @@ const inviteMember = async (
 
 
     // Check organization subscription
-    const activeSubscription = await prisma.subscription.findFirst({
-        where: {
-            organizationId,
-            status: SubscriptionStatus.ACTIVE,
-        },
-        include: {
-            plan: true,
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
+    // const activeSubscription = await prisma.subscription.findFirst({
+    //     where: {
+    //         organizationId,
+    //         status: SubscriptionStatus.ACTIVE,
+    //     },
+    //     include: {
+    //         plan: true,
+    //     },
+    //     orderBy: {
+    //         createdAt: "desc",
+    //     },
+    // });
 
-    const now = new Date();
+    // const now = new Date();
 
-    const subscription =
-        activeSubscription &&
-            (!activeSubscription.endDate ||
-                isAfter(activeSubscription.endDate, now))
-            ? activeSubscription
-            : null;
+    // const subscription =
+    //     activeSubscription &&
+    //         (!activeSubscription.endDate ||
+    //             isAfter(activeSubscription.endDate, now))
+    //         ? activeSubscription
+    //         : null;
 
-    // No subscription or expired subscription = 5 members
-    const memberLimit = subscription
-        ? subscription.plan.maxMembers
-        : 5;
+    // // No subscription or expired subscription = 5 members
+    // const memberLimit = subscription
+    //     ? subscription.plan.maxMembers
+    //     : 5;
 
-    // null means unlimited
-    if (memberLimit !== null) {
-        // Count active members
-        const existingMembers = await prisma.organizationMember.count({
-            where: {
-                organizationId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
+    // // null means unlimited
+    // if (memberLimit !== null) {
+    //     // Count active members
+    //     const existingMembers = await prisma.organizationMember.count({
+    //         where: {
+    //             organizationId,
+    //             status: OrganizationMemberStatus.ACTIVE,
+    //         },
+    //     });
 
-        // Count pending invitations that haven't expired
-        const pendingInvitations = await prisma.organizationInvitation.count({
-            where: {
-                organizationId,
-                status: OrganizationInvitationStatus.PENDING,
-                expiresAt: {
-                    gt: now,
-                },
-            },
-        });
+    //     // Count pending invitations that haven't expired
+    //     const pendingInvitations = await prisma.organizationInvitation.count({
+    //         where: {
+    //             organizationId,
+    //             status: OrganizationInvitationStatus.PENDING,
+    //             expiresAt: {
+    //                 gt: now,
+    //             },
+    //         },
+    //     });
 
-        const totalMembers = existingMembers + pendingInvitations;
+    //     const totalMembers = existingMembers + pendingInvitations;
 
-        if (totalMembers >= memberLimit) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan to add more members.`
-            );
-        }
-    }
+    //     if (totalMembers >= memberLimit) {
+    //         throw new AppError(
+    //             httpStatus.FORBIDDEN,
+    //             `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan to add more members.`
+    //         );
+    //     }
+    // }
+
+    await checkOrganizationMemberLimit(
+        prisma,
+        organizationId
+    );
 
     //  Prevent assigning privileged roles
     if (
@@ -379,70 +385,75 @@ const respondMemberInvitation = async (
 
         // Check member limit only when accepting invitation
         if (payload.action === "ACCEPTED") {
+            await checkOrganizationMemberLimit(
+                tx,
+                invitation.organizationId,
+                invitation.id
+            );
 
             // Find active subscription
-            const activeSubscription = await tx.subscription.findFirst({
-                where: {
-                    organizationId: invitation.organizationId,
-                    status: SubscriptionStatus.ACTIVE,
-                },
-                include: {
-                    plan: true,
-                },
-                orderBy: {
-                    createdAt: "desc",
-                },
-            });
+            // const activeSubscription = await tx.subscription.findFirst({
+            //     where: {
+            //         organizationId: invitation.organizationId,
+            //         status: SubscriptionStatus.ACTIVE,
+            //     },
+            //     include: {
+            //         plan: true,
+            //     },
+            //     orderBy: {
+            //         createdAt: "desc",
+            //     },
+            // });
 
-            const now = new Date();
+            // const now = new Date();
 
-            // Check subscription expiration
-            const subscription =
-                activeSubscription &&
-                    (!activeSubscription.endDate ||
-                        activeSubscription.endDate > now)
-                    ? activeSubscription
-                    : null;
+            // // Check subscription expiration
+            // const subscription =
+            //     activeSubscription &&
+            //         (!activeSubscription.endDate ||
+            //             activeSubscription.endDate > now)
+            //         ? activeSubscription
+            //         : null;
 
-            // No subscription or expired subscription = 5 members
-            const memberLimit = subscription
-                ? subscription.plan.maxMembers
-                : 5;
+            // // No subscription or expired subscription = 5 members
+            // const memberLimit = subscription
+            //     ? subscription.plan.maxMembers
+            //     : 5;
 
-            // null means unlimited
-            if (memberLimit !== null) {
+            // // null means unlimited
+            // if (memberLimit !== null) {
 
-                // Count active members
-                const existingMembers = await tx.organizationMember.count({
-                    where: {
-                        organizationId: invitation.organizationId,
-                        status: OrganizationMemberStatus.ACTIVE,
-                    },
-                });
+            //     // Count active members
+            //     const existingMembers = await tx.organizationMember.count({
+            //         where: {
+            //             organizationId: invitation.organizationId,
+            //             status: OrganizationMemberStatus.ACTIVE,
+            //         },
+            //     });
 
-                // Count other pending invitations (exclude current invitation)
-                const pendingInvitations = await tx.organizationInvitation.count({
-                    where: {
-                        organizationId: invitation.organizationId,
-                        status: OrganizationInvitationStatus.PENDING,
-                        expiresAt: {
-                            gt: now,
-                        },
-                        id: {
-                            not: invitation.id,
-                        },
-                    },
-                });
+            //     // Count other pending invitations (exclude current invitation)
+            //     const pendingInvitations = await tx.organizationInvitation.count({
+            //         where: {
+            //             organizationId: invitation.organizationId,
+            //             status: OrganizationInvitationStatus.PENDING,
+            //             expiresAt: {
+            //                 gt: now,
+            //             },
+            //             id: {
+            //                 not: invitation.id,
+            //             },
+            //         },
+            //     });
 
-                const totalMembers = existingMembers + pendingInvitations;
+            //     const totalMembers = existingMembers + pendingInvitations;
 
-                if (totalMembers >= memberLimit) {
-                    throw new AppError(
-                        httpStatus.FORBIDDEN,
-                        `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan.`
-                    );
-                }
-            }
+            //     if (totalMembers >= memberLimit) {
+            //         throw new AppError(
+            //             httpStatus.FORBIDDEN,
+            //             `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan.`
+            //         );
+            //     }
+            // }
         }
 
 

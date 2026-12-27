@@ -5,6 +5,7 @@ import { IAddTeamMember, ICreateTeam, ITeamMemberQuery, ITeamQuery, IUpdateTeamM
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 import { isAfter } from "date-fns";
+import { checkOrganizationTeamLimit } from "../../utils/team.utils";
 
 const createTeam = async (
     organizationId: string,
@@ -66,52 +67,10 @@ const createTeam = async (
     // Only permitted organization members can create teams.
 
     // Check active subscription
-    const activeSubscription = await prisma.subscription.findFirst({
-        where: {
-            organizationId,
-            status: SubscriptionStatus.ACTIVE,
-        },
-        include: {
-            plan: true,
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
-
-    // Check subscription validity
-    const now = new Date();
-
-    const subscription =
-        activeSubscription &&
-            (!activeSubscription.endDate ||
-                isAfter(activeSubscription.endDate, now))
-            ? activeSubscription
-            : null;
-
-    // Default limit: No valid subscription = 1 team
-    const teamLimit = subscription
-        ? subscription.plan.maxTeams
-        : 1;
-
-    // null means unlimited
-    if (teamLimit !== null) {
-        const existingTeams = await prisma.team.count({
-            where: {
-                organizationId,
-                deletedAt: null,
-            },
-        });
-
-        if (existingTeams >= teamLimit) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                subscription
-                    ? `Your ${subscription.plan.name} allows only ${teamLimit} teams. Please upgrade your plan.`
-                    : "Without an active subscription, you can create only 1 team. Please subscribe to create more teams."
-            );
-        }
-    }
+    await checkOrganizationTeamLimit(
+        prisma,
+        organizationId
+    );
 
     const existingTeam = await prisma.team.findFirst({
         where: {

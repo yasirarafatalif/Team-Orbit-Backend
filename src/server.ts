@@ -12,7 +12,7 @@ const main = async () => {
         console.log("Connected to the database successfully.");
         await redisClient.connect();
         console.log("Redis Connect Successfully.")
-        await subscriptionExpiryJob();
+        // await subscriptionExpiryJob();
         app.listen(PORT, () => {
             console.log(`Server is running on port ${PORT}`);
         })

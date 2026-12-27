@@ -12,6 +12,22 @@ router.post(
     validateRequest(PaymentValidation.createPayment),
     PaymentController.initPayment
 );
+// Payment Details
+router.get(
+    "/:paymentId",
+    auth(),
+    validateRequest(PaymentValidation.getPaymentDetails),
+    PaymentController.getPaymentDetails
+);
+
+//payments history
+router.get(
+    "/organizations/:organizationId/history",
+    auth(),
+    validateRequest(PaymentValidation.getPaymentHistory),
+    PaymentController.getPaymentHistory
+);
+
 router.post(
     "/sslcommerz/success",
     // auth(),

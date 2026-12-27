@@ -13,10 +13,10 @@ export const checkOrganizationMemberLimit = async (
 ) => {
     const now = new Date();
 
-    const activeSubscription = await db.subscription.findFirst({
+    // Find latest subscription
+    const latestSubscription = await db.subscription.findFirst({
         where: {
             organizationId,
-            status: SubscriptionStatus.ACTIVE,
         },
         include: {
             plan: true,
@@ -26,19 +26,38 @@ export const checkOrganizationMemberLimit = async (
         },
     });
 
-    const subscription =
-        activeSubscription &&
-        (!activeSubscription.endDate ||
-            isAfter(activeSubscription.endDate, now))
-            ? activeSubscription
+    // Check subscription expiry
+    if (
+        latestSubscription &&
+        (
+            latestSubscription.status === SubscriptionStatus.EXPIRED ||
+            (
+                latestSubscription.status === SubscriptionStatus.ACTIVE &&
+                latestSubscription.endDate !== null &&
+                !isAfter(latestSubscription.endDate, now)
+            )
+        )
+    ) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your subscription has expired. Please renew your subscription to add new members."
+        );
+    }
+
+    // Determine member limit
+    const activeSubscription =
+        latestSubscription?.status === SubscriptionStatus.ACTIVE
+            ? latestSubscription
             : null;
 
-    const memberLimit = subscription
-        ? subscription.plan.maxMembers
+    const memberLimit = activeSubscription
+        ? activeSubscription.plan.maxMembers
         : 3;
 
+    // Unlimited members
     if (memberLimit === null) return;
 
+    // Count active members
     const existingMembers = await db.organizationMember.count({
         where: {
             organizationId,
@@ -46,6 +65,7 @@ export const checkOrganizationMemberLimit = async (
         },
     });
 
+    // Count pending invitations
     const pendingInvitations = await db.organizationInvitation.count({
         where: {
             organizationId,
@@ -61,7 +81,10 @@ export const checkOrganizationMemberLimit = async (
         },
     });
 
-    if (existingMembers + pendingInvitations >= memberLimit) {
+    // Validate member limit
+    const totalMembers = existingMembers + pendingInvitations;
+
+    if (totalMembers >= memberLimit) {
         throw new AppError(
             httpStatus.FORBIDDEN,
             `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan.`

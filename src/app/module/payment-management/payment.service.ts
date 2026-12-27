@@ -16,9 +16,10 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import SSLCommerzPayment from "sslcommerz-lts";
-import { ISSLCOMMERZSuccessPayload } from "./payment.interface";
+import { IPaymentHistoryQuery, ISSLCOMMERZSuccessPayload } from "./payment.interface";
 import axios from "axios";
 import { addMinutes, addMonths, addYears, isAfter } from "date-fns";
+import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
 
 const storeId = config.ssl_store_id;
 const storePassword = config.ssl_store_password;
@@ -64,34 +65,41 @@ const initPayment = async (
     }
 
     //  Organization permission
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId: subscription.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
+    // if (user.role !== Role.SUPER_ADMIN) {
+    //     const membership = await prisma.organizationMember.findFirst({
+    //         where: {
+    //             organizationId: subscription.organizationId,
+    //             userId: user.userId,
+    //             status: OrganizationMemberStatus.ACTIVE,
+    //         },
+    //     });
 
-        if (!membership) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
+    //     if (!membership) {
+    //         throw new AppError(
+    //             httpStatus.FORBIDDEN,
+    //             "You are not an active member of this organization"
+    //         );
+    //     }
 
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
+    //     const allowedRoles: OrganizationMemberRole[] = [
+    //         OrganizationMemberRole.ORGANIZATION_OWNER,
+    //         OrganizationMemberRole.ORGANIZATION_ADMIN,
+    //     ];
 
-        if (!allowedRoles.includes(membership.organizationRole)) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "Only organization owner or admin can make payment"
-            );
-        }
-    }
+    //     if (!allowedRoles.includes(membership.organizationRole)) {
+    //         throw new AppError(
+    //             httpStatus.FORBIDDEN,
+    //             "Only organization owner or admin can make payment"
+    //         );
+    //     }
+    // }
+
+    await checkOrganizationAdminPermission(
+        prisma,
+        subscription.organizationId,
+        user.userId,
+        user.role
+    );
 
     //  Check plan price
     const amount = Number(subscription.plan.price);
@@ -271,10 +279,10 @@ const initPayment = async (
         currency: subscription.plan.currency,
         tran_id: transactionId,
 
-        success_url: `${config.back_url}/api/v1/payments-management/sslcommerz/success`,
-        fail_url: `${config.back_url}/api/v1/payments-management/sslcommerz/fail`,
-        cancel_url: `${config.back_url}/api/v1/payments-management/sslcommerz/cancel`,
-        ipn_url: `${config.back_url}/api/v1/payments-management/sslcommerz/ipn`,
+        success_url: `${config.back_url}/api/v1/billing/payments/sslcommerz/success`,
+        fail_url: `${config.back_url}/api/v1/billing/payments/sslcommerz/fail`,
+        cancel_url: `${config.back_url}/api/v1/billing/payments/sslcommerz/cancel`,
+        ipn_url: `${config.back_url}/api/v1/billing/payments/sslcommerz/ipn`,
 
         shipping_method: "NO",
 
@@ -692,9 +700,141 @@ const cancelPayment = async (payload: any) => {
     };
 };
 
+
+// organizations payments history
+
+const getPaymentHistory = async (
+    organizationId: string,
+    query: IPaymentHistoryQuery,
+    user: RequestWithUser
+) => {
+    // Check organization access
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    );
+
+    // Pagination
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    // Payment filter
+    const where = {
+        subscription: {
+            is: {
+                organizationId,
+            },
+        },
+    };
+
+    // Fetch payments and total count
+    const [payments, total] = await prisma.$transaction([
+        prisma.payment.findMany({
+            where,
+            include: {
+                subscription: {
+                    select: {
+                        id: true,
+                        plan: {
+                            select: {
+                                id: true,
+                                name: true,
+                                slug: true,
+                                billingCycle: true,
+                            },
+                        },
+                    },
+                },
+                paidBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+            },
+            orderBy: {
+                createdAt: "desc",
+            },
+            skip,
+            take: limit,
+        }),
+
+        prisma.payment.count({
+            where,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: payments,
+    };
+};
+
+// single payments details
+const getPaymentDetails = async (
+    paymentId: string,
+    user: RequestWithUser
+) => {
+    const payment = await prisma.payment.findUnique({
+        where: {
+            id: paymentId,
+        },
+        include: {
+            paidBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+            subscription: {
+                include: {
+                    plan: true,
+                },
+            },
+            invoice: true,
+            logs: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+            },
+        },
+    });
+
+    if (!payment) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Payment not found"
+        );
+    }
+
+    const organizationId = payment.subscription.organizationId;
+
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    );
+
+    return payment;
+};
+
+
 export const PaymentService = {
     initPayment,
     successPayment,
     failPayment,
     cancelPayment,
+    getPaymentHistory,
+    getPaymentDetails,
 };
