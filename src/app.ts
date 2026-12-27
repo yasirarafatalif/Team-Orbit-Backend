@@ -16,6 +16,7 @@ import { PlanManagementRoute } from './app/module/plan-management/plan.route'
 import { SubscriptionRoute } from './app/module/subscription-management/subscription.route'
 import { PaymentRoute } from './app/module/payment-management/payment.route'
 import { OrganizationMemberRoutes } from './app/module/organization-member/organization-member.route'
+import { InvoiceRoute } from './app/module/invoice-management/invoice.route'
 
 const app: Application = express()
 
@@ -44,6 +45,7 @@ app.use('/api/v1/task-management', TaskManagementRoute);
 app.use('/api/v1/plan-management', PlanManagementRoute);
 app.use("/api/v1/billing/subscriptions", SubscriptionRoute);
 app.use('/api/v1/billing/payments', PaymentRoute);
+app.use('/api/v1/billing/invoices', InvoiceRoute);
 
 
 // Basic route
