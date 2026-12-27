@@ -2,7 +2,7 @@ import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IInviteMember, IRespondOrganizationInvitation } from "./organization-member.interface";
+import { IInviteMember, IRespondOrganizationInvitation, IUpdateOrganizationMemberStatus } from "./organization-member.interface";
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus } from '../../../generated/prisma/enums';
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
@@ -275,7 +275,6 @@ const inviteMember = async (
     return invitation;
 };
 
-
 const respondMemberInvitation = async (
     payload: IRespondOrganizationInvitation,
     user: RequestWithUser
@@ -498,7 +497,347 @@ const respondMemberInvitation = async (
     return result;
 };
 
+// update single organizations member status and role
+const updateOrganizationMemberStatus = async (
+    organizationId: string,
+    memberId: string,
+    payload: IUpdateOrganizationMemberStatus,
+    user: RequestWithUser
+) => {
+
+    return await prisma.$transaction(async (tx) => {
+
+        // Check organization
+        const organization = await tx.organization.findFirst({
+            where: {
+                id: organizationId,
+                deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!organization) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization not found or inactive."
+            );
+        }
+
+        //  Find target member
+        const targetMember = await tx.organizationMember.findFirst({
+            where: {
+                id: memberId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                userId: true,
+                organizationRole: true,
+                status: true,
+            },
+        });
+
+        if (!targetMember) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization member not found."
+            );
+        }
+        // if (targetMember.status !== OrganizationMemberStatus.ACTIVE) {
+        //     throw new AppError(
+        //         httpStatus.NOT_FOUND,
+        //         "Organization member is suspended."
+        //     );
+        // }
+
+        //  Prevent self-update
+        if (targetMember.userId === user.userId) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You cannot update your own membership."
+            );
+        };
+
+        //  Check Super Admin
+        const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+        if (!isSuperAdmin) {
+            const requesterMembership =
+                await tx.organizationMember.findUnique({
+                    where: {
+                        organizationId_userId: {
+                            organizationId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        organizationRole: true,
+                        status: true,
+                    },
+                });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not a member of this organization."
+                );
+            }
+
+            if (
+                requesterMembership.status !== OrganizationMemberStatus.ACTIVE
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Your organization membership is suspended."
+                );
+            }
+
+            const requesterRole = requesterMembership.organizationRole;
+
+            //  Owner/Admin permission
+            if (
+                requesterRole !== OrganizationMemberRole.ORGANIZATION_OWNER &&
+                requesterRole !== OrganizationMemberRole.ORGANIZATION_ADMIN
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not allowed to update organization members."
+                );
+            }
+
+            //  Admin cannot update Owner/Admin
+            if (
+                requesterRole === OrganizationMemberRole.ORGANIZATION_ADMIN &&
+                (
+                    targetMember.organizationRole ===
+                    OrganizationMemberRole.ORGANIZATION_OWNER ||
+                    targetMember.organizationRole ===
+                    OrganizationMemberRole.ORGANIZATION_ADMIN
+                )
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Organization admin can only update manager or member."
+                );
+            }
+        }
+
+        // Prevent assigning Owner through this API
+        if (
+            (payload.organizationRole as OrganizationMemberRole) ===
+            OrganizationMemberRole.ORGANIZATION_OWNER
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Owner role cannot be assigned through this API."
+            );
+        }
+
+
+        //  Update membership
+        const updatedMember = await tx.organizationMember.update({
+            where: {
+                id: targetMember.id,
+            },
+            data: {
+                status: payload.status ?? targetMember.status,
+                organizationRole: (payload.organizationRole as OrganizationMemberRole) ?? targetMember.organizationRole,
+            },
+            select: {
+                id: true,
+                organizationId: true,
+                userId: true,
+                organizationRole: true,
+                status: true,
+                joinedAt: true,
+                updatedAt: true,
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                        imageUrl: true,
+                    },
+                },
+            },
+        });
+
+        return updatedMember;
+
+    })
+
+
+
+
+};
+
+// remove organizations member
+const removeOrganizationMember = async (
+    organizationId: string,
+    memberId: string,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+
+        // Check organization
+        const organization = await tx.organization.findFirst({
+            where: {
+                id: organizationId,
+                deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!organization) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization not found"
+            );
+        }
+
+        // Verify requester permission
+        if (user.role !== Role.SUPER_ADMIN) {
+            const requesterMembership =
+                await tx.organizationMember.findFirst({
+                    where: {
+                        organizationId,
+                        userId: user.userId,
+                        status: OrganizationMemberStatus.ACTIVE,
+                    },
+                    select: {
+                        organizationRole: true,
+                    },
+                });
+
+            if (!requesterMembership) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not an active member of this organization"
+                );
+            }
+
+            const allowedRoles: OrganizationMemberRole[] = [
+                OrganizationMemberRole.ORGANIZATION_OWNER,
+                OrganizationMemberRole.ORGANIZATION_ADMIN,
+            ];
+
+            if (
+                !allowedRoles.includes(
+                    requesterMembership.organizationRole
+                )
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You don't have permission to remove members"
+                );
+            }
+        }
+
+        // Find target member
+        const member = await tx.organizationMember.findFirst({
+            where: {
+                id: memberId,
+                organizationId,
+            },
+            select: {
+                id: true,
+                userId: true,
+                organizationRole: true,
+            },
+        });
+
+        if (!member) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Organization member not found"
+            );
+        }
+
+        // Prevent removing organization owner
+        if (
+            member.organizationRole ===
+            OrganizationMemberRole.ORGANIZATION_OWNER
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "Organization owner cannot be removed"
+            );
+        }
+
+        // Only owner or super admin can remove another admin
+        if (
+            member.organizationRole ===
+            OrganizationMemberRole.ORGANIZATION_ADMIN &&
+            user.role !== Role.SUPER_ADMIN
+        ) {
+            const requester = await tx.organizationMember.findFirst({
+                where: {
+                    organizationId,
+                    userId: user.userId,
+                    status: OrganizationMemberStatus.ACTIVE,
+                },
+                select: {
+                    organizationRole: true,
+                },
+            });
+
+            if (
+                requester?.organizationRole !==
+                OrganizationMemberRole.ORGANIZATION_OWNER
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "Only the organization owner can remove an admin"
+                );
+            }
+        };
+
+        // Find all teams under this organization
+        const teams = await tx.team.findMany({
+            where: {
+                organizationId,
+                deletedAt: null,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        const teamIds = teams.map((team) => team.id);
+
+        // Remove member from all organization teams
+        await tx.teamMember.deleteMany({
+            where: {
+                userId: member.userId,
+                teamId: {
+                    in: teamIds,
+                },
+            },
+        });
+
+        // Remove organization membership
+        await tx.organizationMember.delete({
+            where: {
+                id: member.id,
+            },
+        });
+        return {
+            memberId: member.id,
+            userId: member.userId,
+            message: "Organization member removed successfully",
+        };
+    });
+};
+
 export const OrganizationMemberService = {
     inviteMember,
     respondMemberInvitation,
+    updateOrganizationMemberStatus,
+    removeOrganizationMember,
 }

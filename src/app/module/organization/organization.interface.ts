@@ -70,11 +70,6 @@ export interface ICreateOrganizationInvitation {
   organizationRole: "MEMBER" | "MANAGER";
 }
 
-export interface IUpdateOrganizationMemberStatus {
-  status?: OrganizationMemberStatus;
-  organizationRole?: OrganizationMemberStatus
-
-}
 
 
 export interface IOrganizationMemberQuery {

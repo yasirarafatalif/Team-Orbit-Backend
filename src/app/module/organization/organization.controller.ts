@@ -28,25 +28,6 @@ const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
-
-// only super-admin can access
-
-const reviewOrganizationRequest = catchAsync(async (req: Request, res: Response) => {
-    const { requestId } = req.params;
-    const user = req?.user as RequestWithUser;
-    const payload = req.body;
-
-    const result = await OrganizationServices.reviewOrganizationRequest(requestId as string, payload, user);
-
-    sendResponse(res, {
-        success: true,
-        statusCode: httpStatus.OK,
-        message: "Organization request approved successfully.",
-        data: result,
-    });
-}
-);
-
 // super_admin get all 
 const getAllOrganizationRequests = catchAsync(
     async (req: Request, res: Response) => {
@@ -243,45 +224,14 @@ const getSingleOrganizationMember = catchAsync(
 );
 
 
-// update single organizations member status and role
-const updateOrganizationMemberStatus = async (
-    req: Request,
-    res: Response
-) => {
-    const { organizationId, memberId } = req.params;
-    const payload = req.body;
-    const user = req?.user as RequestWithUser;
-
-    const result = await OrganizationServices.updateOrganizationMemberStatus(
-        organizationId as string,
-        memberId as string,
-        payload,
-        user
-    );
-
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "Organizations Members Status Update Successfully.",
-        data: result,
-    });
-};
-
-
-
-
-
-
 export const OrganizationController = {
     applyForOrganization,
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
     getAllOrganizationRequests,
-    reviewOrganizationRequest,
     getSingleOrganizationInvitation,
     getOrganizationInvitations,
-    updateOrganizationMemberStatus,
     getOrganizationMembers,
     getSingleOrganizationMember
 

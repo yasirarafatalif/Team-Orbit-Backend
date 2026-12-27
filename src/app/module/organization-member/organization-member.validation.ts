@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OrganizationMemberRole } from "../../../generated/prisma/enums";
+import { OrganizationMemberRole, OrganizationMemberStatus } from "../../../generated/prisma/enums";
 
 const inviteMember = z.object({
     params: z.object({
@@ -26,9 +26,30 @@ const respondOrganizationInvitation = z.object({
     }),
 });
 
+const updateOrganizationMemberStatusSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+        memberId: z.string().uuid("Invalid member ID"),
+    }),
+
+    body: z.object({
+        status: z.enum(OrganizationMemberStatus),
+        organizationRole: z.enum(OrganizationMemberRole)
+    }),
+});
+
+const removeOrganizationMember = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid organization ID"),
+        memberId: z.string().uuid("Invalid member ID"),
+    }),
+});
+
 
 
 export const OrganizationMemberValidation = {
     inviteMember,
     respondOrganizationInvitation,
+    updateOrganizationMemberStatusSchema,
+    removeOrganizationMember,
 };

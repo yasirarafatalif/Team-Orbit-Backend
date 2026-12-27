@@ -136,16 +136,7 @@ const respondOrganizationInvitationSchema = z.object({
 });
 
 
-const updateOrganizationMemberStatusSchema = z.object({
-  params: z.object({
-    organizationId: z.string().uuid("Invalid organization ID"),
-    memberId: z.string().uuid("Invalid member ID"),
-  }),
 
-  body: z.object({
-    status: z.enum(OrganizationMemberStatus),
-  }),
-});
 
 const getOrganizationMembersSchema = z.object({
   params: z.object({
@@ -204,7 +195,6 @@ export const OrganizationValidations = {
   getOrganizationInvitationsSchema,
   respondOrganizationInvitationSchema,
   getSingleOrganizationInvitationSchema,
-  updateOrganizationMemberStatusSchema,
   getOrganizationMembersSchema,
   getSingleOrganizationMemberSchema,
   updateOrganizationMemberSchema,

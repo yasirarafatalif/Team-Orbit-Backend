@@ -41,16 +41,6 @@ router.post(
 );
 
 
-
-// super_admin organization approval route
-router.patch(
-  "/:requestId/review",
-  auth(Role.SUPER_ADMIN),
-  validateRequest(OrganizationValidations.reviewOrganizationRequestSchema),
-  OrganizationController.reviewOrganizationRequest
-);
-
-
 // Get My Organizations
 router.get(
   "/my-organizations",
@@ -108,21 +98,6 @@ router.get(
   OrganizationController.getSingleOrganizationMember
 );
 
-
-// update single organizations member status and role
-router.patch(
-  "/organizations/:organizationId/members/:memberId",
-  auth(
-    // Role.MANAGER,
-    Role.ORGANIZATION_ADMIN,
-    Role.ORGANIZATION_OWNER,
-    Role.SUPER_ADMIN
-  ),
-  validateRequest(
-    OrganizationValidations.updateOrganizationMemberSchema
-  ),
-  OrganizationController.updateOrganizationMemberStatus
-);
 
 router.get(
   "/:organizationId/my-invitations",
