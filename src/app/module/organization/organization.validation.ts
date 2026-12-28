@@ -2,6 +2,28 @@
 import { z } from "zod";
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus } from "../../../generated/prisma/enums";
 
+
+
+// Get All Public Organizations
+const getPublicOrganizationsSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional(),
+
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+
+    search: z.string().trim().optional(),
+  }),
+});
+
+// Get Single Public Organization
+const getPublicOrganizationDetailsSchema = z.object({
+  params: z.object({
+    organizationId: z.string().uuid(
+      "Invalid organization ID"
+    ),
+  }),
+});
+
 // Apply Organization
 const ApplyOrganizationZodSchema = z.object({
   body: z.object({
@@ -187,6 +209,8 @@ const updateOrganizationMemberSchema = z.object({
 });
 
 export const OrganizationValidations = {
+  getPublicOrganizationsSchema,
+  getPublicOrganizationDetailsSchema,
   CreateOrganizationZodSchema,
   ApplyOrganizationZodSchema,
   getAllOrganizationRequestsSchema,

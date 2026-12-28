@@ -700,7 +700,6 @@ const cancelPayment = async (payload: any) => {
     };
 };
 
-
 // organizations payments history
 
 const getPaymentHistory = async (

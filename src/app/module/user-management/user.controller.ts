@@ -44,7 +44,6 @@ const updateProfile = catchAsync(async (req: Request, res: Response) => {
 });
 
 
-
 const getAllUsers = catchAsync(async (req: Request, res: Response) => {
     const query = req.query;
 

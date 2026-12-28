@@ -244,7 +244,6 @@ const getSingleUser = async (userId: string) => {
     return user;
 };
 
-
 // super_admin can update User status
 
 const updateUserStatus = async (userId: string, status: UserStatus) => {

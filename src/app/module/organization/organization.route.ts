@@ -9,6 +9,25 @@ import { upload } from "../../lib/multer";
 
 const router = Router();
 
+// Get All Public Organizations
+router.get(
+  "/public",
+  validateRequest(
+    OrganizationValidations.getPublicOrganizationsSchema
+  ),
+  OrganizationController.getPublicOrganizations
+);
+
+
+// Get Single Public Organization
+router.get(
+  "/public/:organizationId",
+  validateRequest(
+    OrganizationValidations.getPublicOrganizationDetailsSchema
+  ),
+  OrganizationController.getPublicOrganizationDetails
+);
+
 
 
 // super_admin get all Request Organization
@@ -141,11 +160,5 @@ router.delete(
   //   OrganizationController.deleteOrganization,
 );
 
-// Super Admin Management
-router.get(
-  "/",
-  auth(Role.SUPER_ADMIN),
-  //   OrganizationController.getAllOrganizations,
-);
 
 export const OrganizationRoutes = router;

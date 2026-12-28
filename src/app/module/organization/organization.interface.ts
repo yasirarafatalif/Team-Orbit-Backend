@@ -80,3 +80,9 @@ export interface IOrganizationMemberQuery {
   status?: OrganizationMemberStatus;
   sortOrder?: "asc" | "desc";
 }
+
+export interface IGetPublicOrganizationsQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+}

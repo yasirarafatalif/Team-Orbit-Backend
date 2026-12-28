@@ -48,8 +48,6 @@ const failPayment = catchAsync(
             message: "Payment failed.",
             data: result,
         });
-
-
     }
 );
 

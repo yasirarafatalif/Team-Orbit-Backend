@@ -1,7 +1,7 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery, } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IGetPublicOrganizationsQuery, IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery, } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
@@ -9,6 +9,371 @@ import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
+
+// Get All Public Organizations
+const getPublicOrganizations = async (
+    query: IGetPublicOrganizationsQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const where = {
+        status: OrganizationStatus.ACTIVE,
+        deletedAt: null,
+
+        ...(query.search && {
+            OR: [
+                {
+                    name: {
+                        contains: query.search,
+                        mode: "insensitive" as const,
+                    },
+                },
+                {
+                    slug: {
+                        contains: query.search,
+                        mode: "insensitive" as const,
+                    },
+                },
+                {
+                    description: {
+                        contains: query.search,
+                        mode: "insensitive" as const,
+                    },
+                },
+            ],
+        }),
+    };
+
+    const [organizations, total] = await Promise.all([
+        prisma.organization.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            select: {
+                id: true,
+                name: true,
+                slug: true,
+                description: true,
+                logoUrl: true,
+                createdAt: true,
+
+                // Organization Creator
+                createdByUser: {
+                    select: {
+                        id: true,
+                        name: true,
+                        imageUrl: true,
+                    },
+                },
+
+                // Organization Statistics
+                _count: {
+                    select: {
+                        members: {
+                            where: {
+                                status: OrganizationMemberStatus.ACTIVE,
+                            },
+                        },
+                        teams: {
+                            where: {
+                                deletedAt: null,
+                            },
+                        },
+                        projects: {
+                            where: {
+                                deletedAt: null,
+                            },
+                        },
+                    },
+                },
+
+                // Organization Teams
+                teams: {
+                    where: {
+                        deletedAt: null,
+                    },
+                    orderBy: {
+                        createdAt: "desc",
+                    },
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        description: true,
+                        createdAt: true,
+
+                        _count: {
+                            select: {
+                                members: true,
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+
+        prisma.organization.count({
+            where,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+
+        data: organizations.map((organization) => ({
+            id: organization.id,
+            name: organization.name,
+            slug: organization.slug,
+            description: organization.description,
+            logoUrl: organization.logoUrl,
+            createdAt: organization.createdAt,
+
+            createdBy: organization.createdByUser,
+
+            statistics: {
+                totalMembers: (organization as typeof organization & {
+                    _count: { members: number; teams: number; projects: number };
+                })._count.members,
+                totalTeams: (organization as typeof organization & {
+                    _count: { members: number; teams: number; projects: number };
+                })._count.teams,
+                totalProjects: (organization as typeof organization & {
+                    _count: { members: number; teams: number; projects: number };
+                })._count.projects,
+            },
+
+            teams: (organization as typeof organization & {
+                teams: {
+                    id: string;
+                    name: string;
+                    slug: string;
+                    description: string | null;
+                    createdAt: Date;
+                    _count: { members: number };
+                }[];
+            }).teams.map((team) => ({
+                id: team.id,
+                name: team.name,
+                slug: team.slug,
+                description: team.description,
+                createdAt: team.createdAt,
+                totalMembers: team._count.members,
+            })),
+        })),
+    };
+};
+
+// Get Single Public Organization
+const getPublicOrganizationDetails = async (
+    organizationId: string
+) => {
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            status: OrganizationStatus.ACTIVE,
+            deletedAt: null,
+        },
+
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            logoUrl: true,
+            createdAt: true,
+            updatedAt: true,
+
+            // Organization Creator
+            createdByUser: {
+                select: {
+                    id: true,
+                    name: true,
+                    imageUrl: true,
+                },
+            },
+
+            // Organization Statistics
+            _count: {
+                select: {
+                    members: {
+                        where: {
+                            status: OrganizationMemberStatus.ACTIVE,
+                        },
+                    },
+                    teams: {
+                        where: {
+                            deletedAt: null,
+                        },
+                    },
+                    projects: {
+                        where: {
+                            deletedAt: null,
+                        },
+                    },
+                },
+            },
+
+            // Organization Teams
+            teams: {
+                where: {
+                    deletedAt: null,
+                },
+
+                orderBy: {
+                    createdAt: "desc",
+                },
+
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    description: true,
+                    createdAt: true,
+                    updatedAt: true,
+
+                    // Team Statistics
+                    _count: {
+                        select: {
+                            members: true,
+                            projectAssignments: true,
+                            task: true,
+                        },
+                    },
+                },
+            },
+
+            // Organization Projects
+            projects: {
+                where: {
+                    deletedAt: null,
+                },
+
+                orderBy: {
+                    createdAt: "desc",
+                },
+
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    description: true,
+                    status: true,
+                    priority: true,
+                    createdAt: true,
+
+                    _count: {
+                        select: {
+                            tasks: true,
+                            projectsTeams: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Public organization not found"
+        );
+    }
+
+    return {
+        id: organization.id,
+        name: organization.name,
+        slug: organization.slug,
+        description: organization.description,
+        logoUrl: organization.logoUrl,
+        createdAt: organization.createdAt,
+        updatedAt: organization.updatedAt,
+
+        createdBy: organization.createdByUser,
+
+        statistics: {
+            totalMembers: (organization as typeof organization & {
+                _count: { members: number; teams: number; projects: number };
+            })._count.members,
+            totalTeams: (organization as typeof organization & {
+                _count: { members: number; teams: number; projects: number };
+            })._count.teams,
+            totalProjects: (organization as typeof organization & {
+                _count: { members: number; teams: number; projects: number };
+            })._count.projects,
+        },
+
+        teams: (organization as typeof organization & {
+            teams: Prisma.TeamGetPayload<{
+                select: {
+                    id: true;
+                    name: true;
+                    slug: true;
+                    description: true;
+                    createdAt: true;
+                    updatedAt: true;
+                    _count: {
+                        select: {
+                            members: true;
+                            projectsTeams: true;
+                            task: true;
+                        };
+                    };
+                };
+            }>[];
+        }).teams.map((team) => ({
+            id: team.id,
+            name: team.name,
+            slug: team.slug,
+            description: team.description,
+            createdAt: team.createdAt,
+            updatedAt: team.updatedAt,
+
+            statistics: {
+                totalMembers: team._count.members,
+                totalProjects: team._count.projectAssignments,
+                totalTasks: team._count.task,
+            },
+        })),
+
+        projects: (organization as typeof organization & {
+            projects: Prisma.ProjectGetPayload<{
+                select: {
+                    id: true;
+                    name: true;
+                    slug: true;
+                    description: true;
+                    status: true;
+                    priority: true;
+                    createdAt: true;
+                    _count: { select: { tasks: true; projectsTeams: true } };
+                };
+            }>[];
+        }).projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            slug: project.slug,
+            description: project.description,
+            status: project.status,
+            priority: project.priority,
+            createdAt: project.createdAt,
+
+            statistics: {
+                totalTasks: project._count.tasks,
+                totalTeams: project._count.projectsTeams,
+            },
+        })),
+    };
+};
 
 const applyForOrganization = async (
     payload: ICreateOrganization,
@@ -871,6 +1236,8 @@ const getSingleOrganizationMember = async (
 
 
 export const OrganizationServices = {
+    getPublicOrganizations,
+    getPublicOrganizationDetails,
     applyForOrganization,
     createOrganization,
     getMyOrganizations,

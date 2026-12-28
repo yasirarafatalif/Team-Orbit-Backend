@@ -8,6 +8,40 @@ import { AppError } from '../../utils/AppError';
 import { IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery } from './organization.interface';
 
 
+// Get All Public Organizations
+const getPublicOrganizations = catchAsync(
+    async (req: Request, res: Response) => {
+        const result = await OrganizationServices.getPublicOrganizations(
+            req.query
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Public organizations retrieved successfully",
+            meta: result.meta,
+            data: result.data,
+        });
+    }
+);
+
+
+// Get Single Public Organization
+const getPublicOrganizationDetails = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationServices.getPublicOrganizationDetails(
+                req.params.organizationId as string
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Public organization details retrieved successfully",
+            data: result,
+        });
+    }
+);
 
 const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
 
@@ -225,6 +259,8 @@ const getSingleOrganizationMember = catchAsync(
 
 
 export const OrganizationController = {
+    getPublicOrganizations,
+    getPublicOrganizationDetails,
     applyForOrganization,
     createOrganization,
     getMyOrganizations,
