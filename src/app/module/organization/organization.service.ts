@@ -1,13 +1,14 @@
 import httpStatus from 'http-status';
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IGetPublicOrganizationsQuery, IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery, } from "./organization.interface"
+import { IAcceptOrganization, ICreateOrganization, ICreateOrganizationInvitation, IGetPublicOrganizationsQuery, IOrganizationMemberQuery, IOrganizationRequestQuery, IQuery, IUpdateOrganization, IUpdateOrganizationStatus, } from "./organization.interface"
 import { RequestWithUser } from '../../middleware/checkAuth';
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus, OrganizationStatus, Role } from '../../../generated/prisma/enums';
 import { UploadApiResponse } from 'cloudinary';
 import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
+import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
 
 
 // Get All Public Organizations
@@ -521,97 +522,6 @@ const applyForOrganization = async (
     }
 
 
-};
-
-// super_admin get all requested organizations with filters
-const getAllOrganizationRequests = async (
-    query: IOrganizationRequestQuery
-) => {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 10;
-    const skip = (page - 1) * limit;
-
-    const searchTerm = query.searchTerm?.trim();
-
-    const whereConditions: Prisma.OrganizationRequestWhereInput = {
-        ...(query.status && {
-            status: query.status,
-        }),
-
-        ...(searchTerm && {
-            OR: [
-                {
-                    name: {
-                        contains: searchTerm,
-                        mode: "insensitive",
-                    },
-                },
-                {
-                    slug: {
-                        contains: searchTerm,
-                        mode: "insensitive",
-                    },
-                },
-                {
-                    applicantByUser: {
-                        name: {
-                            contains: searchTerm,
-                            mode: "insensitive",
-                        },
-                    },
-                },
-                {
-                    applicantByUser: {
-                        email: {
-                            contains: searchTerm,
-                            mode: "insensitive",
-                        },
-                    },
-                },
-                {
-                    applicantId: {
-                        contains: searchTerm,
-                        mode: "insensitive",
-                    },
-                },
-            ],
-        }),
-    };
-
-    const [requests, total] = await prisma.$transaction([
-        prisma.organizationRequest.findMany({
-            where: whereConditions,
-            skip,
-            take: limit,
-            orderBy: {
-                createdAt: "desc",
-            },
-            include: {
-                applicantByUser: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        imageUrl: true,
-                    },
-                },
-            },
-        }),
-
-        prisma.organizationRequest.count({
-            where: whereConditions,
-        }),
-    ]);
-
-    return {
-        meta: {
-            page,
-            limit,
-            total,
-            totalPage: Math.ceil(total / limit),
-        },
-        data: requests,
-    };
 };
 
 const createOrganization = async (
@@ -1235,7 +1145,195 @@ const getSingleOrganizationMember = async (
 };
 
 
+// update organization status
+const updateOrganizationStatus = async (
+    organizationId: string,
+    payload: IUpdateOrganizationStatus,
+    user: RequestWithUser
+) => {
+    // Check User Role
+    if (user.role !== Role.SUPER_ADMIN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Only super admin can update organization status"
+        );
+    }
+
+    // Find Organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    // Update Organization Status
+    const updatedOrganization = await prisma.organization.update({
+        where: {
+            id: organizationId,
+        },
+        data: {
+            status: payload.status,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            status: true,
+            updatedAt: true,
+        },
+    });
+
+    return updatedOrganization;
+};
+
+// update organization details
+const updateOrganization = async (
+    organizationId: string,
+    payload: IUpdateOrganization,
+    user: RequestWithUser,
+    logoBuffer?: Buffer
+) => {
+    // Check Organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    // Check Organization Permission
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    );
+
+    // Check Empty Update
+    if (
+        Object.keys(payload).length === 0 &&
+        !logoBuffer
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "At least one field or logo is required to update"
+        );
+    }
+
+    let cloudinaryResult: UploadApiResponse | undefined;
+
+    // Upload New Logo
+    if (logoBuffer) {
+        cloudinaryResult = await new Promise<UploadApiResponse>(
+            (resolve, reject) => {
+                cloudinary.uploader
+                    .upload_stream(
+                        {
+                            resource_type: "auto",
+                            folder: "teamorbit/organizations",
+                        },
+                        (error, result) => {
+                            if (error) {
+                                return reject(error);
+                            }
+
+                            if (!result) {
+                                return reject(
+                                    new Error(
+                                        "No result returned from Cloudinary"
+                                    )
+                                );
+                            }
+
+                            resolve(result);
+                        }
+                    )
+                    .end(logoBuffer);
+            }
+        );
+    }
+
+    try {
+        // Update Organization
+        const updatedOrganization = await prisma.organization.update({
+            where: {
+                id: organizationId,
+            },
+
+            data: {
+                ...payload,
+
+                ...(cloudinaryResult && {
+                    logoPublicId: cloudinaryResult.public_id,
+                    logoUrl: cloudinaryResult.secure_url,
+                }),
+            },
+
+            select: {
+                id: true,
+                name: true,
+                slug: true,
+                description: true,
+                logoUrl: true,
+                status: true,
+                updatedAt: true,
+            },
+        });
+
+        // Delete Previous Logo After Successful DB Update
+        if (
+            cloudinaryResult &&
+            organization.logoPublicId
+        ) {
+            try {
+                await cloudinary.uploader.destroy(
+                    organization.logoPublicId
+                );
+            } catch (error) {
+                // Do not fail the update if old logo deletion fails
+                console.error("Old organization logo deletion failed:", error);
+            }
+        }
+
+        return updatedOrganization;
+
+    } catch (error: any) {
+        // Delete Newly Uploaded Logo If DB Update Fails
+        if (cloudinaryResult) {
+            try {
+                await cloudinary.uploader.destroy(
+                    cloudinaryResult.public_id
+                );
+            } catch (deleteError) {
+                console.error(
+                    "New organization logo cleanup failed:",
+                    deleteError
+                );
+            }
+        }
+
+        throw error;
+    }
+};
+
 export const OrganizationServices = {
+    updateOrganization,
+    updateOrganizationStatus,
     getPublicOrganizations,
     getPublicOrganizationDetails,
     applyForOrganization,
@@ -1243,7 +1341,6 @@ export const OrganizationServices = {
     getMyOrganizations,
     getSingleOrganization,
     getOrganizationInvitations,
-    getAllOrganizationRequests,
     getSingleOrganizationInvitation,
     getOrganizationMembers,
     getSingleOrganizationMember

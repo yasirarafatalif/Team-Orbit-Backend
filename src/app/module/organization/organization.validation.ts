@@ -1,6 +1,6 @@
 
 import { z } from "zod";
-import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus } from "../../../generated/prisma/enums";
+import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus, OrganizationStatus } from "../../../generated/prisma/enums";
 
 
 
@@ -208,7 +208,31 @@ const updateOrganizationMemberSchema = z.object({
   })
 });
 
+const updateOrganizationStatusSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid Organization Id."),
+    }),
+
+    body: z.object({
+        status: z.nativeEnum(OrganizationStatus),
+    }),
+});
+
+const UpdateOrganizationZodSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid("Invalid Organization Id."),
+    }),
+
+    body: z.object({
+        name: z.string().min(2).max(100).optional(),
+
+        description: z.string().max(1000).nullable().optional(),
+    }),
+});
+
 export const OrganizationValidations = {
+  UpdateOrganizationZodSchema,
+  updateOrganizationStatusSchema,
   getPublicOrganizationsSchema,
   getPublicOrganizationDetailsSchema,
   CreateOrganizationZodSchema,

@@ -1,4 +1,4 @@
-import { OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus } from "../../../generated/prisma/enums";
+import { OrganizationMemberRole, OrganizationMemberStatus, OrganizationRequestStatus, OrganizationStatus } from "../../../generated/prisma/enums";
 
 export interface ICreateOrganization {
   name: string;
@@ -85,4 +85,13 @@ export interface IGetPublicOrganizationsQuery {
   page?: number;
   limit?: number;
   search?: string;
+}
+
+export interface IUpdateOrganizationStatus {
+  status: OrganizationStatus;
+}
+
+export interface IUpdateOrganization {
+  name?: string;
+  description?: string;
 }

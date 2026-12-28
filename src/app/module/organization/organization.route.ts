@@ -28,18 +28,6 @@ router.get(
   OrganizationController.getPublicOrganizationDetails
 );
 
-
-
-// super_admin get all Request Organization
-
-router.get(
-  "/super_admin",
-  auth(Role.SUPER_ADMIN),
-  validateRequest(OrganizationValidations.getAllOrganizationRequestsSchema),
-  OrganizationController.getAllOrganizationRequests
-);
-
-
 // apply for organization
 
 router.post(
@@ -80,7 +68,6 @@ router.get(
     Role.ORGANIZATION_ADMIN,
     Role.MANAGER,
     Role.MEMBER,
-    Role.SUPER_ADMIN,
   ),
   OrganizationController.getSingleOrganization,
 );
@@ -106,6 +93,7 @@ router.get(
 router.get(
   "/organizations/:organizationId/members/:memberId",
   auth(
+    Role.MEMBER,
     Role.MANAGER,
     Role.ORGANIZATION_ADMIN,
     Role.ORGANIZATION_OWNER,
@@ -127,7 +115,7 @@ router.get(
 
 router.get(
   "/:organizationId/my-invitations/:invitationId",
-  auth(),
+  auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER, Role.SUPER_ADMIN),
   validateRequest(
     OrganizationValidations.getSingleOrganizationInvitationSchema
   ),
@@ -140,8 +128,9 @@ router.get(
 router.patch(
   "/:organizationId",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
-  //   validateRequest(OrganizationValidations.UpdateOrganizationZodSchema),
-  //   OrganizationController.updateOrganization,
+  upload.single("OrganizationImage"),
+  validateRequest(OrganizationValidations.UpdateOrganizationZodSchema),
+  OrganizationController.updateOrganization,
 );
 
 
@@ -149,8 +138,8 @@ router.patch(
 router.patch(
   "/:organizationId/status",
   auth(Role.SUPER_ADMIN),
-  //   validateRequest(OrganizationValidations.UpdateOrganizationStatusZodSchema),
-  //   OrganizationController.updateOrganizationStatus,
+  validateRequest(OrganizationValidations.updateOrganizationStatusSchema),
+  OrganizationController.updateOrganizationStatus,
 );
 
 // Delete Organization

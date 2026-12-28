@@ -43,6 +43,29 @@ const getPublicOrganizationDetails = catchAsync(
     }
 );
 
+//update organizations 
+const updateOrganization = catchAsync(
+    async (req: Request, res: Response) => {
+
+        const { organizationId } = req.params;
+
+        const result = await OrganizationServices.updateOrganization(
+            organizationId as string,
+            req.body,
+            req?.user as RequestWithUser,
+            req.file?.buffer
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization updated successfully",
+            data: result,
+        });
+    }
+);
+
+
 const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
 
     if (!req.file) {
@@ -61,29 +84,6 @@ const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
         data: null,
     });
 });
-
-// super_admin get all 
-const getAllOrganizationRequests = catchAsync(
-    async (req: Request, res: Response) => {
-        const result =
-            await OrganizationServices.getAllOrganizationRequests(
-                req.query as IOrganizationRequestQuery
-            );
-
-        sendResponse(res, {
-            success: true,
-            statusCode: httpStatus.OK,
-            message: "Organization requests retrieved successfully.",
-            meta: {
-                page: result.meta.page,
-                limit: result.meta.limit,
-                total: result.meta.total,
-                totalPages: result.meta.totalPage,
-            },
-            data: result.data,
-        });
-    }
-);
 
 
 
@@ -257,15 +257,39 @@ const getSingleOrganizationMember = catchAsync(
     }
 );
 
+// update status
+const updateOrganizationStatus = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result =
+            await OrganizationServices.updateOrganizationStatus(
+                organizationId as string,
+                req.body,
+                req?.user as RequestWithUser
+            );
+
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization status updated successfully",
+            data: result,
+        });
+    }
+);
+
+
 
 export const OrganizationController = {
+    updateOrganization,
+    updateOrganizationStatus,
     getPublicOrganizations,
     getPublicOrganizationDetails,
     applyForOrganization,
     createOrganization,
     getMyOrganizations,
     getSingleOrganization,
-    getAllOrganizationRequests,
     getSingleOrganizationInvitation,
     getOrganizationInvitations,
     getOrganizationMembers,
