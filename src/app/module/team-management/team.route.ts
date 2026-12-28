@@ -11,7 +11,7 @@ const router = Router();
 // Create Team
 router.post(
     "/organizations/:organizationId/create-team",
-    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN),
     validateRequest(TeamValidation.createTeamSchema),
     TeamController.createTeam
 );
@@ -19,7 +19,7 @@ router.post(
 // Get All Teams
 router.get(
     "/organizations/:organizationId/teams",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER),
     validateRequest(TeamValidation.getAllTeamsSchema),
     TeamController.getAllTeams
 );
@@ -27,7 +27,7 @@ router.get(
 // Get Team Details
 router.get(
     "/:teamId",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER),
     validateRequest(TeamValidation.getTeamDetailsSchema),
     TeamController.getTeamDetails
 );
@@ -35,7 +35,7 @@ router.get(
 // Get Team Members
 router.get(
     "/:teamId/members",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER),
     validateRequest(TeamValidation.getTeamMembersSchema),
     TeamController.getTeamMembers
 );
@@ -43,7 +43,7 @@ router.get(
 // Add Team Member
 router.post(
     "/:teamId/members",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER,),
     validateRequest(TeamValidation.addTeamMemberSchema),
     TeamController.addTeamMember
 );
@@ -51,7 +51,7 @@ router.post(
 // Update Team Member
 router.patch(
     "/:teamId/members/:memberId",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, ),
     validateRequest(TeamValidation.updateTeamMemberSchema),
     TeamController.updateTeamMember
 );
@@ -72,7 +72,6 @@ router.delete(
 router.delete(
     "/:teamId/members/:memberId",
     auth(
-        Role.MANAGER,
         Role.ORGANIZATION_ADMIN,
         Role.ORGANIZATION_OWNER,
         Role.SUPER_ADMIN
@@ -84,7 +83,7 @@ router.delete(
 // Get Team Overview API
 router.get(
     "/:teamId/overview",
-    auth(),
+    auth(Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER),
     validateRequest(TeamValidation.getTeamOverviewValidationSchema),
     TeamController.getTeamOverview
 );

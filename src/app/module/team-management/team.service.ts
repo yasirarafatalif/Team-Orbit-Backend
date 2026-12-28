@@ -126,11 +126,10 @@ const createTeam = async (
     return result;
 };
 
-
-
 const getAllTeams = async (
     organizationId: string,
     query: ITeamQuery,
+    user: RequestWithUser
 ) => {
     // Pagination
     const page = Math.max(1, Number(query.page) || 1);
@@ -138,7 +137,6 @@ const getAllTeams = async (
     const skip = (page - 1) * limit;
 
     const searchTerm = query.searchTerm?.trim();
-
     const sortBy = query.sortBy || "createdAt";
     const sortOrder = query.sortOrder || "desc";
 
@@ -147,6 +145,7 @@ const getAllTeams = async (
         where: {
             id: organizationId,
             deletedAt: null,
+            status: OrganizationStatus.ACTIVE,
         },
         select: {
             id: true,
@@ -160,6 +159,26 @@ const getAllTeams = async (
         );
     }
 
+    // Check organization membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have access to this organization's teams"
+            );
+        }
+    }
 
     // Search conditions
     const whereConditions: Prisma.TeamWhereInput = {
@@ -194,8 +213,8 @@ const getAllTeams = async (
                 [sortBy]: sortOrder,
             },
             omit: {
-                deletedAt: true
-            }
+                deletedAt: true,
+            },
         }),
 
         prisma.team.count({
@@ -214,22 +233,22 @@ const getAllTeams = async (
     };
 };
 
-
 const getTeamDetails = async (
     teamId: string,
-    // user: RequestWithUser
+    user: RequestWithUser
 ) => {
-    //  Find Team
+    // Find active Team and Organization
     const team = await prisma.team.findFirst({
         where: {
             id: teamId,
             deletedAt: null,
             organization: {
                 deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
             },
         },
         omit: {
-            deletedAt: true
+            deletedAt: true,
         },
         include: {
             organization: {
@@ -271,7 +290,25 @@ const getTeamDetails = async (
         );
     }
 
-    // Get creator details separately
+    // Check Organization Membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have access to this team"
+            );
+        }
+    }
+
+    // Get Creator Details
     const creator = team.createdBy
         ? await prisma.user.findUnique({
             where: {
@@ -286,7 +323,7 @@ const getTeamDetails = async (
         })
         : null;
 
-    // Get updater details separately
+    // Get Updater Details
     const updater = team.updatedBy
         ? await prisma.user.findUnique({
             where: {
@@ -301,37 +338,21 @@ const getTeamDetails = async (
         })
         : null;
 
-    // Check organization membership
-    // const membership = await prisma.organizationMember.findFirst({
-    //     where: {
-    //         organizationId: team.organizationId,
-    //         userId: user.userId,
-    //     },
-    // });
-
-    // if (!membership) {
-    //     throw new AppError(
-    //         httpStatus.FORBIDDEN,
-    //         "You are not a member of this organization"
-    //     );
-    // }
-
     return {
         ...team,
         creator,
         updater,
     };
-
 };
-
 
 const getTeamMembers = async (
     teamId: string,
     query: ITeamMemberQuery,
-
+    user: RequestWithUser
 ) => {
     // Pagination
     const page = Math.max(1, Number(query.page) || 1);
+
     const limit = Math.min(
         100,
         Math.max(1, Number(query.limit) || 10)
@@ -343,13 +364,14 @@ const getTeamMembers = async (
 
     const sortOrder = query.sortOrder || "asc";
 
-    // 1. Check Team
+    // Find Active Team and Organization
     const team = await prisma.team.findFirst({
         where: {
             id: teamId,
             deletedAt: null,
             organization: {
                 deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
             },
         },
         select: {
@@ -366,7 +388,25 @@ const getTeamMembers = async (
         );
     }
 
-    // 3. Search and Filter Conditions
+    // Check Organization Membership
+    if (user.role !== Role.SUPER_ADMIN) {
+        const membership = await prisma.organizationMember.findFirst({
+            where: {
+                organizationId: team.organizationId,
+                userId: user.userId,
+                status: OrganizationMemberStatus.ACTIVE,
+            },
+        });
+
+        if (!membership) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have access to this team"
+            );
+        }
+    }
+
+    // Search and Filter Conditions
     const whereConditions: Prisma.TeamMemberWhereInput = {
         teamId,
 
@@ -394,7 +434,7 @@ const getTeamMembers = async (
         }),
     };
 
-    // 4. Get Members and Count
+    // Get Members and Count
     const [members, total] = await prisma.$transaction([
         prisma.teamMember.findMany({
             where: whereConditions,
@@ -438,7 +478,6 @@ const getTeamMembers = async (
         data: members,
     };
 };
-
 
 // team members add here
 const addTeamMember = async (
@@ -564,10 +603,13 @@ const addTeamMember = async (
                 },
             });
 
+            const isTeamAdmin =
+                requesterTeamMembership?.teamRole === TeamRole.TEAM_ADMIN;
+
             const isTeamLead =
                 requesterTeamMembership?.teamRole === TeamRole.TEAM_LEAD;
 
-            if (!isOrganizationManager && !isTeamLead) {
+            if (!isOrganizationManager && !isTeamAdmin && !isTeamLead) {
                 throw new AppError(
                     httpStatus.FORBIDDEN,
                     "You do not have permission to add team members."
@@ -621,6 +663,169 @@ const addTeamMember = async (
     });
 };
 
+// Remove Team Member
+const removeTeamMember = async (
+    teamId: string,
+    memberId: string,
+    user: RequestWithUser
+) => {
+    return await prisma.$transaction(async (tx) => {
+        // Check Team and Organization
+        const team = await tx.team.findFirst({
+            where: {
+                id: teamId,
+                deletedAt: null,
+                organization: {
+                    deletedAt: null,
+                    status: OrganizationStatus.ACTIVE,
+                },
+            },
+            select: {
+                id: true,
+                organizationId: true,
+            },
+        });
+
+        if (!team) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team not found or inactive."
+            );
+        }
+
+        // Find Target Member
+        const teamMember = await tx.teamMember.findFirst({
+            where: {
+                id: memberId,
+                teamId,
+            },
+        });
+
+        if (!teamMember) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Team member not found."
+            );
+        }
+
+        // Check Requester Permission
+        const isSuperAdmin = user.role === Role.SUPER_ADMIN;
+
+        let requesterRole: OrganizationMemberRole | null = null;
+        let requesterTeamRole: TeamRole | null = null;
+
+        if (!isSuperAdmin) {
+            const organizationMember =
+                await tx.organizationMember.findUnique({
+                    where: {
+                        organizationId_userId: {
+                            organizationId: team.organizationId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        organizationRole: true,
+                        status: true,
+                    },
+                });
+
+            if (
+                !organizationMember ||
+                organizationMember.status !==
+                OrganizationMemberStatus.ACTIVE
+            ) {
+                throw new AppError(
+                    httpStatus.FORBIDDEN,
+                    "You are not an active member of this organization."
+                );
+            }
+
+            requesterRole = organizationMember.organizationRole;
+
+            const requesterTeamMember =
+                await tx.teamMember.findUnique({
+                    where: {
+                        teamId_userId: {
+                            teamId,
+                            userId: user.userId,
+                        },
+                    },
+                    select: {
+                        teamRole: true,
+                        status: true,
+                    },
+                });
+
+            if (
+                requesterTeamMember?.status === TeamMemberStatus.ACTIVE
+            ) {
+                requesterTeamRole = requesterTeamMember.teamRole;
+            }
+        }
+
+        // Permission Rules
+        const organizationManagerRoles: OrganizationMemberRole[] = [
+            OrganizationMemberRole.ORGANIZATION_OWNER,
+            OrganizationMemberRole.ORGANIZATION_ADMIN,
+            OrganizationMemberRole.MANAGER,
+        ];
+        const isOrganizationManager = organizationManagerRoles.includes(
+            requesterRole as OrganizationMemberRole
+        );
+
+        const isTeamAdmin =
+            requesterTeamRole === TeamRole.TEAM_ADMIN;
+
+        const isTeamLead =
+            requesterTeamRole === TeamRole.TEAM_LEAD;
+
+        if (
+            !isSuperAdmin &&
+            !isOrganizationManager &&
+            !isTeamAdmin &&
+            !isTeamLead
+        ) {
+            throw new AppError(
+                httpStatus.FORBIDDEN,
+                "You do not have permission to remove team members."
+            );
+        }
+
+        // Protect Last Team Admin / Team Lead
+        if (
+            teamMember.status === TeamMemberStatus.ACTIVE &&
+            (
+                teamMember.teamRole === TeamRole.TEAM_ADMIN ||
+                teamMember.teamRole === TeamRole.TEAM_LEAD
+            )
+        ) {
+            const remainingMembers = await tx.teamMember.count({
+                where: {
+                    teamId,
+                    status: TeamMemberStatus.ACTIVE,
+                    teamRole: teamMember.teamRole,
+                    id: {
+                        not: memberId,
+                    },
+                },
+            });
+
+            if (remainingMembers === 0) {
+                throw new AppError(
+                    httpStatus.BAD_REQUEST,
+                    `A team must have at least one active ${teamMember.teamRole}.`
+                );
+            }
+        }
+
+        // Remove Member
+        return await tx.teamMember.delete({
+            where: {
+                id: memberId,
+            },
+        });
+    });
+};
 
 // Update Team Member
 const updateTeamMember = async (
@@ -908,85 +1113,6 @@ const deleteTeam = async (
         data: {
             deletedAt: new Date(),
             updatedBy: user.userId,
-        },
-    });
-
-    return result;
-};
-
-// remove team members
-const removeTeamMember = async (
-    teamId: string,
-    memberId: string,
-    user: RequestWithUser
-) => {
-    //  Check team
-    const team = await prisma.team.findFirst({
-        where: {
-            id: teamId,
-            deletedAt: null,
-        },
-    });
-
-    if (!team) {
-        throw new AppError(
-            httpStatus.NOT_FOUND,
-            "Team not found"
-        );
-    }
-
-    // Super admin bypass
-    if (user.role !== Role.SUPER_ADMIN) {
-        //  Check organization membership
-        const organizationMember = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId: team.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!organizationMember) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        // Check permission
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-            OrganizationMemberRole.MANAGER,
-        ];
-
-        if (!allowedRoles.includes(organizationMember.organizationRole)) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You do not have permission to remove team members"
-            );
-        }
-    }
-
-    //  Check team member
-    const teamMember = await prisma.teamMember.findFirst({
-        where: {
-            id: memberId,
-            teamId,
-        },
-    });
-
-    if (!teamMember) {
-        throw new AppError(
-            httpStatus.NOT_FOUND,
-            "Team member not found"
-        );
-    }
-
-    //  Remove team member
-    const result = await prisma.teamMember.delete({
-        where: {
-            id: memberId,
         },
     });
 

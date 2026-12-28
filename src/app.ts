@@ -39,7 +39,7 @@ app.use('/api/v1/user', UserRoutes)
 app.use('/api/v1/organization-requests', OrganizationRoutes)
 app.use('/api/v1/organization-members', OrganizationMemberRoutes)
 app.use('/api/v1/super_admin', SuperAdminRoutes)
-app.use('/api/v1/team', TeamRoutes)
+app.use('/api/v1/teams', TeamRoutes)
 app.use('/api/v1/projects', ProjectRoutes)
 app.use('/api/v1/task-management', TaskManagementRoute);
 app.use('/api/v1/plan-management', PlanManagementRoute);

@@ -34,7 +34,7 @@ const getAllTeams = catchAsync(async (req, res) => {
     const result = await TeamService.getAllTeams(
         organizationId as string,
         req.query,
-        // user as RequestWithUser
+        user as RequestWithUser
     );
 
     sendResponse(res, {
@@ -56,7 +56,7 @@ const getTeamDetails = catchAsync(async (req, res) => {
 
     const result = await TeamService.getTeamDetails(
         teamId as string,
-        // req.user
+        req?.user as RequestWithUser
     );
 
     sendResponse(res, {
@@ -74,6 +74,7 @@ const getTeamMembers = catchAsync(async (req, res) => {
     const result = await TeamService.getTeamMembers(
         teamId as string,
         req.query,
+        req?.user as RequestWithUser
     );
 
     sendResponse(res, {

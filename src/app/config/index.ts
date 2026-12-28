@@ -61,4 +61,6 @@ export default {
     ssl_store_password: process.env.SSL_STORE_PASSWORD!,
     ssl_live: process.env.SSL_IS_LIVE!,
 
+    resend_api_key: process.env.RESEND_API_KEY!
+
 }

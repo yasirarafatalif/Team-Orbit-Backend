@@ -8,6 +8,8 @@ import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
 import { checkOrganizationMemberLimit } from '../../utils/organization-member.utils';
 import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
+import { EmailService } from '../../utils/email.service';
+import config from '../../config';
 
 const inviteMember = async (
     organizationId: string,
@@ -151,30 +153,39 @@ const inviteMember = async (
         },
     });
 
-    //  Build invitation link
-    // const frontendUrl = process.env.FRONTEND_URL;
 
-    // if (!frontendUrl) {
-    //     throw new AppError(
-    //         httpStatus.INTERNAL_SERVER_ERROR,
-    //         "Frontend URL is not configured"
-    //     );
-    // }
+    const frontendUrl = config.frontend_url;
 
-    // const invitationLink =
-    //     `${frontendUrl}/accept-invitation?token=${invitationToken}`;
+    if (!frontendUrl) {
+        throw new AppError(
+            httpStatus.INTERNAL_SERVER_ERROR,
+            "Frontend URL is not configured"
+        );
+    }
 
-    // // 11. Send invitation email
-    // await sendEmail({
-    //     to: email,
-    //     subject: `Invitation to join ${organization.name}`,
-    //     html: `
-    //   <h2>You are invited to join ${organization.name}</h2>
-    //   <p>You have been invited as a ${payload.organizationRole}.</p>
-    //   <p>This invitation expires in 7 days.</p>
-    //   <a href="${invitationLink}">Accept Invitation</a>
-    // `,
-    // });
+    const invitationLink =
+        `${frontendUrl}/accept-invitation?token=${invitationToken}`;
+
+    // Send invitation email
+    await EmailService.sendEmail({
+        to: "yasirarafatalif1@gmail.com",
+        subject: `You're invited to join ${organization.name} | TeamOrbit`,
+        templateName: "organization-invitation",
+        templateData: {
+            organizationName: organization.name,
+            email,
+            organizationRole: payload.organizationRole,
+            expiresAt: expiresAt.toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "long",
+                year: "numeric",
+            }),
+            invitationLink,
+            invitationToken,
+            year: new Date().getFullYear(),
+        },
+    });
+
 
     return invitation;
 };
@@ -835,12 +846,52 @@ const removeOrganizationMember = async (
             },
         });
 
+        // Check other active organization memberships
+        const otherActiveMembership = await tx.organizationMember.findFirst({
+            where: {
+                userId: member.userId,
+                organizationId: {
+                    not: organizationId,
+                },
+                status: OrganizationMemberStatus.ACTIVE,
+                organization: {
+                    deletedAt: null,
+                },
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        // Remove team memberships
+        await tx.teamMember.deleteMany({
+            where: {
+                userId: member.userId,
+                teamId: {
+                    in: teams.map((team) => team.id),
+                },
+            },
+        });
+
         // Remove organization membership
         await tx.organizationMember.delete({
             where: {
                 id: member.id,
             },
         });
+
+        // Reset global role if no other active membership exists
+        if (!otherActiveMembership) {
+            await tx.user.update({
+                where: {
+                    id: member.userId,
+                },
+                data: {
+                    role: Role.GUEST,
+                },
+            });
+        }
+
         return {
             memberId: member.id,
             userId: member.userId,

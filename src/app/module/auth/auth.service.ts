@@ -20,6 +20,7 @@ import { googleClient } from '../../lib/googleAuth'
 import { AppError } from '../../utils/AppError'
 import crypto from 'crypto'
 import { redisClient } from '../../lib/redis';
+import { EmailService } from '../../utils/email.service';
 
 
 const registerUser = async (payload: IRegisterUserPayload) => {
@@ -64,25 +65,23 @@ const registerUser = async (payload: IRegisterUserPayload) => {
             },
         },
     );
-
-    //   await EmailService.sendEmail({
-    //     to: payload.email,
-    //     subject: "Verify Your Email Address | PH-Health-Care",
-    //     templateName: "registration-otp",
-    //     templateData: {
-    //       name: name,
-    //       email: email,
-    //       otp: otpValue,
-    //       year: new Date().getFullYear(),
-    //     },
-    //   });
-
+    // Send OTP email
+    await EmailService.sendEmail({
+        to: "yasirarafatalif1@gmail.com",
+        subject: "Verify Your Email Address | TeamOrbit",
+        templateName: "registration-otp",
+        templateData: {
+            name,
+            email,
+            otp: otpValue,
+            year: new Date().getFullYear(),
+        },
+    });
 
     return null;
 };
 
 //verify email and otp and register user
-
 const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
     const { otp } = payload;
     const email = payload.email.trim().toLowerCase();
@@ -143,18 +142,7 @@ const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
     }
     const patientPayload: IRegisterUserPayload = JSON.parse(redisPatientData);
 
-    // send email
-    // await EmailService.sendEmail({
-    //     to: patientPayload.email,
-    //     subject: "Account Created Successfully | PH-Health-Care",
-    //     templateName: "account-created-success",
-    //     templateData: {
-    //         name: patientPayload.name,
-    //         email: patientPayload.email,
-    //         year: new Date().getFullYear(),
-    //         loginUrl: "https:http://localhost:5000/login",
-    //     },
-    // });
+
 
     //create db to data
     const createdUser = await prisma.user.create({
@@ -192,6 +180,20 @@ const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
         config.jwt_refresh_secret,
         config.jwt_refresh_expires_in as SignOptions,
     );
+
+    // Send account created email
+    await EmailService.sendEmail({
+        // to: createdUser.email,
+        to: "yasirarafatalif1@gmail.com",
+        subject: "Account Created Successfully | TeamOrbit",
+        templateName: "account-created-success",
+        templateData: {
+            name: createdUser.name,
+            email: createdUser.email,
+            year: new Date().getFullYear(),
+            loginUrl: config.frontend_url + "/login",
+        },
+    });
 
     return {
         accessToken,
@@ -542,17 +544,19 @@ const forgetPassword = async (payload: IForgotPasswordPayload) => {
             value: expirationSeconds,
         },
     });
-    //   await EmailService.sendEmail({
-    //     to: isUserExist.email,
-    //     subject: "Reset Your Password | PH-Health-Care",
-    //     templateName: "forgot-password",
-    //     templateData: {
-    //       name: isUserExist.name,
-    //       email: isUserExist.email,
-    //       otp,
-    //       year: new Date().getFullYear(),
-    //     },
-    //   });
+    // Send password reset OTP email
+    await EmailService.sendEmail({
+        to: "yasirarafatalif1@gmail.com",
+        subject: "Reset Your Password | TeamOrbit",
+        templateName: "forgot-password",
+        templateData: {
+            name: isUserExist.name,
+            email: isUserExist.email,
+            otp,
+            year: new Date().getFullYear(),
+        },
+    });
+    return null;
 };
 
 //reset password
@@ -586,12 +590,15 @@ const resetPassword = async (payload: IResetPasswordPayload) => {
         },
     });
 
+
     if (!isUserExist) {
         throw new AppError(
             httpStatus.NOT_FOUND,
             "User does not exist."
         );
     }
+
+    const name = isUserExist?.name;
 
     if (isUserExist.status === "BLOCKED") {
         throw new AppError(
@@ -655,19 +662,18 @@ const resetPassword = async (payload: IResetPasswordPayload) => {
 
     await redisClient.del([key]);
 
-    //   await EmailService.sendEmail({
-    //     to: isUserExist.email,
-    //     subject: "Password Reset Successful | PH-Health-Care",
-    //     templateName: "password-reset-success",
-    //     templateData: {
-    //       name: isUserExist.name,
-    //       email: isUserExist.email,
-    //       year: new Date().getFullYear(),
-    //     },
-    //   });
+    await EmailService.sendEmail({
+        to: "yasirarafatalif1@gmail.com",
+        subject: "Password Changed Successfully | TeamOrbit",
+        templateName: "password-reset-success",
+        templateData: {
+            name,
+            email,
+            year: new Date().getFullYear(),
+        },
+    });
 
 };
-
 
 const changePassword = async (payload: IChangePasswordPayload) => {
     const { email, newPassword, password } = payload;
@@ -699,12 +705,14 @@ const changePassword = async (payload: IChangePasswordPayload) => {
         },
     });
 
+
     if (!isUserExist) {
         throw new AppError(
             httpStatus.NOT_FOUND,
             "User does not exist."
         );
     }
+    const name = isUserExist?.name;
 
     if (isUserExist.status === "BLOCKED") {
         throw new AppError(
@@ -759,16 +767,18 @@ const changePassword = async (payload: IChangePasswordPayload) => {
 
 
 
-    //   await EmailService.sendEmail({
-    //     to: isUserExist.email,
-    //     subject: "Password Reset Successful | PH-Health-Care",
-    //     templateName: "password-reset-success",
-    //     templateData: {
-    //       name: isUserExist.name,
-    //       email: isUserExist.email,
-    //       year: new Date().getFullYear(),
-    //     },
-    //   });
+    await EmailService.sendEmail({
+        to: "yasirarafatalif1@gmail.com",
+        subject: "Password Changed Successfully | TeamOrbit",
+        templateName: "password-reset-success",
+        templateData: {
+            name,
+            email,
+            year: new Date().getFullYear(),
+        },
+    });
+
+    return null;
 
 };
 

@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organization Invitation | TeamOrbit</title>
+</head>
+
+<body style="
+    margin: 0;
+    padding: 40px 15px;
+    background-color: #f3f4f6;
+    font-family: Arial, Helvetica, sans-serif;
+">
+
+    <div style="
+        max-width: 540px;
+        margin: 0 auto;
+        background-color: #ffffff;
+        border-radius: 12px;
+        overflow: hidden;
+    ">
+
+        <!-- Header -->
+        <div style="
+            padding: 30px;
+            text-align: center;
+            background-color: #2563eb;
+            color: #ffffff;
+        ">
+            <h1 style="margin: 0;">TeamOrbit</h1>
+            <p style="margin: 8px 0 0;">
+                Organization Invitation
+            </p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 35px 30px;">
+
+            <h2 style="color: #111827;">
+                You're Invited!
+            </h2>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                Hello,
+            </p>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                You have been invited to join
+                <strong><%= organizationName %></strong>
+                on TeamOrbit.
+            </p>
+
+            <!-- Invitation Details -->
+            <div style="
+                margin: 25px 0;
+                padding: 20px;
+                background-color: #eff6ff;
+                border-radius: 8px;
+            ">
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Organization:</strong>
+                    <%= organizationName %>
+                </p>
+
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Email:</strong>
+                    <%= email %>
+                </p>
+
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Assigned Role:</strong>
+                    <%= organizationRole %>
+                </p>
+
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Invitation Expires:</strong>
+                    <%= expiresAt %>
+                </p>
+            </div>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                Click the button below to accept your invitation
+                and become a member of this organization.
+            </p>
+
+            <!-- Accept Button -->
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="<%= invitationLink %>" style="
+                    display: inline-block;
+                    padding: 14px 30px;
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    text-decoration: none;
+                    border-radius: 7px;
+                    font-weight: bold;
+                ">
+                    Accept Invitation
+                </a>
+            </div>
+
+            <!-- Invitation Token -->
+            <p style="
+                color: #4b5563;
+                font-size: 13px;
+            ">
+                Alternatively, you can use this invitation token:
+            </p>
+
+            <div style="
+                padding: 15px;
+                background-color: #f9fafb;
+                border: 1px dashed #9ca3af;
+                border-radius: 8px;
+                text-align: center;
+                word-break: break-all;
+            ">
+                <code style="
+                    color: #2563eb;
+                    font-size: 13px;
+                    font-weight: bold;
+                    letter-spacing: 1px;
+                ">
+                    <%= invitationToken %>
+                </code>
+            </div>
+
+            <p style="
+                color: #6b7280;
+                font-size: 12px;
+                line-height: 1.7;
+                margin-top: 20px;
+            ">
+                For security reasons, do not share this invitation
+                token with anyone.
+            </p>
+
+            <p style="
+                color: #dc2626;
+                font-size: 13px;
+                line-height: 1.7;
+            ">
+                This invitation will expire after 7 days.
+                If you were not expecting this invitation,
+                you can safely ignore this email.
+            </p>
+
+        </div>
+
+        <!-- Footer -->
+        <div style="
+            padding: 20px;
+            text-align: center;
+            background-color: #f9fafb;
+            color: #9ca3af;
+            font-size: 12px;
+        ">
+            <p>© <%= year %> TeamOrbit. All rights reserved.</p>
+            <p>Project Management Made Simple.</p>
+        </div>
+
+    </div>
+
+</body>
+</html>

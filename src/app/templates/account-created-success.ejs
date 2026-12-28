@@ -1,0 +1,108 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Welcome to TeamOrbit</title>
+</head>
+
+<body style="
+    margin: 0;
+    padding: 40px 15px;
+    background-color: #f3f4f6;
+    font-family: Arial, Helvetica, sans-serif;
+">
+
+    <div style="
+        max-width: 520px;
+        margin: 0 auto;
+        background-color: #ffffff;
+        border-radius: 12px;
+        overflow: hidden;
+    ">
+
+        <div style="
+            padding: 30px;
+            text-align: center;
+            background-color: #2563eb;
+            color: #ffffff;
+        ">
+            <h1 style="margin: 0;">TeamOrbit</h1>
+            <p style="margin: 8px 0 0;">
+                Welcome to your workspace!
+            </p>
+        </div>
+
+        <div style="padding: 35px 30px;">
+
+            <h2 style="color: #111827;">
+                Congratulations, <%= name %>!
+            </h2>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                Your TeamOrbit account has been successfully
+                created and your email address is now verified.
+            </p>
+
+            <div style="
+                margin: 25px 0;
+                padding: 20px;
+                background-color: #eff6ff;
+                border-radius: 8px;
+            ">
+                <p style="margin: 5px 0; color: #374151;">
+                    <strong>Name:</strong> <%= name %>
+                </p>
+
+                <p style="margin: 5px 0; color: #374151;">
+                    <strong>Email:</strong> <%= email %>
+                </p>
+
+                <p style="margin: 5px 0; color: #374151;">
+                    <strong>Account Status:</strong> Active
+                </p>
+            </div>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                You can now sign in and start managing your
+                projects, teams, and tasks with TeamOrbit.
+            </p>
+
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="<%= loginUrl %>" style="
+                    display: inline-block;
+                    padding: 13px 28px;
+                    background-color: #2563eb;
+                    color: #ffffff;
+                    text-decoration: none;
+                    border-radius: 7px;
+                    font-weight: bold;
+                ">
+                    Login to TeamOrbit
+                </a>
+            </div>
+
+        </div>
+
+        <div style="
+            padding: 20px;
+            text-align: center;
+            background-color: #f9fafb;
+            color: #9ca3af;
+            font-size: 12px;
+        ">
+            <p>© <%= year %> TeamOrbit. All rights reserved.</p>
+            <p>Project Management Made Simple.</p>
+        </div>
+
+    </div>
+
+</body>
+</html>
