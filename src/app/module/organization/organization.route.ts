@@ -146,7 +146,8 @@ router.patch(
 router.delete(
   "/:organizationId",
   auth(Role.ORGANIZATION_OWNER, Role.SUPER_ADMIN),
-  //   OrganizationController.deleteOrganization,
+  validateRequest(OrganizationValidations.DeleteOrganizationZodSchema),
+  OrganizationController.deleteOrganization,
 );
 
 

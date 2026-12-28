@@ -230,7 +230,14 @@ const UpdateOrganizationZodSchema = z.object({
     }),
 });
 
+const DeleteOrganizationZodSchema = z.object({
+    params: z.object({
+        organizationId: z.string().uuid(),
+    }),
+});
+
 export const OrganizationValidations = {
+  DeleteOrganizationZodSchema,
   UpdateOrganizationZodSchema,
   updateOrganizationStatusSchema,
   getPublicOrganizationsSchema,

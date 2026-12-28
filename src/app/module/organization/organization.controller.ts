@@ -280,8 +280,29 @@ const updateOrganizationStatus = catchAsync(
 );
 
 
+// Delete Organization
+const deleteOrganization = catchAsync(
+    async (req: Request, res: Response) => {
+        const { organizationId } = req.params;
+
+        const result = await OrganizationServices.deleteOrganization(
+            organizationId as string,
+            req?.user as RequestWithUser
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Organization deleted successfully",
+            data: result,
+        });
+    }
+);
+
+
 
 export const OrganizationController = {
+    deleteOrganization,
     updateOrganization,
     updateOrganizationStatus,
     getPublicOrganizations,

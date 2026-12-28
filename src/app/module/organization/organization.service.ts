@@ -1331,7 +1331,60 @@ const updateOrganization = async (
     }
 };
 
+// Delete Organization
+const deleteOrganization = async (
+    organizationId: string,
+    user: RequestWithUser
+) => {
+    // Find organization
+    const organization = await prisma.organization.findFirst({
+        where: {
+            id: organizationId,
+            deletedAt: null,
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+        },
+    });
+
+    if (!organization) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Organization not found"
+        );
+    }
+
+    // Check Organization Permission
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    );
+
+    // Soft delete organization
+    const deletedOrganization = await prisma.organization.update({
+        where: {
+            id: organizationId,
+        },
+        data: {
+            deletedAt: new Date(),
+        },
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            deletedAt: true,
+        },
+    });
+
+    return deletedOrganization;
+};
+
 export const OrganizationServices = {
+    deleteOrganization,
     updateOrganization,
     updateOrganizationStatus,
     getPublicOrganizations,
