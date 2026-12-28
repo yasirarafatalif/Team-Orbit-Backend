@@ -3,7 +3,6 @@ model Project {
     name        String
     slug        String
     description String?
-    coverImage  String?
 
     status   ProjectStatus   @default(PLANNING)
     priority ProjectPriority @default(MEDIUM)

@@ -38,7 +38,6 @@ const updateProjectValidationSchema = z.object({
     body: z.object({
         name: z.string().trim().min(2).max(100).optional(),
         description: z.string().trim().optional(),
-        coverImage: z.string().url().optional(),
         priority: z.nativeEnum(ProjectPriority).optional(),
         status: z.nativeEnum(ProjectStatus).optional(),
         startDate: z.string().datetime().nullable().optional(),

@@ -78,8 +78,6 @@ const createProject = async (
     return project;
 };
 
-
-
 // get all projects
 const getAllProjects = async (
     organizationId: string,
@@ -383,7 +381,6 @@ const updateProject = async (
 
 
 // assign team projects
-
 const assignTeamToProject = async (
     projectId: string,
     payload: IAssignTeam,
@@ -502,7 +499,6 @@ const assignTeamToProject = async (
 
 
 // get assign team projects
-
 const getProjectTeams = async (
     projectId: string,
     user: RequestWithUser
@@ -577,7 +573,6 @@ const getProjectTeams = async (
 };
 
 // get single team projects
-
 const getSingleProjectTeam = async (
     projectId: string,
     teamId: string,
@@ -657,9 +652,7 @@ const getSingleProjectTeam = async (
     return result;
 };
 
-
-// delete projects
-
+// Delete Project
 const deleteProject = async (
     projectId: string,
     user: RequestWithUser
@@ -679,7 +672,7 @@ const deleteProject = async (
         );
     }
 
-    //  Check organization membership
+    // Check organization membership
     if (user.role !== Role.SUPER_ADMIN) {
         const member = await prisma.organizationMember.findFirst({
             where: {
@@ -696,7 +689,7 @@ const deleteProject = async (
             );
         }
 
-        //  Check permission
+        // Check permission
         const allowedRoles: OrganizationMemberRole[] = [
             OrganizationMemberRole.ORGANIZATION_OWNER,
             OrganizationMemberRole.ORGANIZATION_ADMIN,
@@ -710,14 +703,27 @@ const deleteProject = async (
         }
     }
 
-    //  Soft delete
-    const result = await prisma.project.update({
-        where: {
-            id: projectId,
-        },
-        data: {
-            deletedAt: new Date(),
-        },
+    // Soft delete project and remove team assignments
+    const result = await prisma.$transaction(async (tx) => {
+
+        // Remove project team assignments
+        await tx.projectTeam.deleteMany({
+            where: {
+                projectId: projectId as string
+            },
+        });
+
+        // Soft delete project
+        const deletedProject = await tx.project.update({
+            where: {
+                id: projectId,
+            },
+            data: {
+                deletedAt: new Date(),
+            },
+        });
+
+        return deletedProject;
     });
 
     return result;
@@ -725,7 +731,6 @@ const deleteProject = async (
 
 
 // get overview
-
 const getProjectOverview = async (
     projectId: string,
     user: RequestWithUser
@@ -827,7 +832,6 @@ const getProjectOverview = async (
             name: project.name,
             slug: project.slug,
             description: project.description,
-            coverImage: project.coverImage,
             status: project.status,
             priority: project.priority,
             startDate: project.startDate,

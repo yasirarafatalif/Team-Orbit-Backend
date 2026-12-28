@@ -18,6 +18,7 @@ router.post(
     validateRequest(OrganizationMemberValidation.inviteMember),
     OrganizationMemberController.inviteMember
 );
+
 // get my invitations
 router.get(
     "/invitations/my-invitations",

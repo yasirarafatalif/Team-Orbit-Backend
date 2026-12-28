@@ -13,12 +13,6 @@ const createTeamSchema = z.object({
             .min(2, "Team name must be at least 2 characters")
             .max(100, "Team name cannot exceed 100 characters"),
 
-        slug: z
-            .string()
-            .trim()
-            .min(2, "Slug must be at least 2 characters")
-            .max(100, "Slug cannot exceed 100 characters"),
-
         description: z
             .string()
             .trim()

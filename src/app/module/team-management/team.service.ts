@@ -71,11 +71,21 @@ const createTeam = async (
         prisma,
         organizationId
     );
+    const generateSlug = payload.name.toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    if (!generateSlug) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Invalid team name for slug generation"
+        );
+    }
 
     const existingTeam = await prisma.team.findFirst({
         where: {
             organizationId,
-            slug: payload.slug,
+            slug: generateSlug,
             deletedAt: null,
         },
     });
@@ -92,7 +102,7 @@ const createTeam = async (
             data: {
                 organizationId,
                 name: payload.name,
-                slug: payload.slug,
+                slug: generateSlug,
                 description: payload.description,
                 createdBy: user.userId,
             },

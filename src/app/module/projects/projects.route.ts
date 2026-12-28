@@ -9,12 +9,7 @@ import { Role } from "../../../generated/prisma/enums";
 
 const router = Router();
 
-
-
-
-
-// get single projects
-
+// get single project
 router.get(
     "/:projectId",
     auth(
@@ -28,7 +23,7 @@ router.get(
     ProjectController.getSingleProject
 );
 
-//update projects api
+//update project
 router.patch(
     "/:projectId",
     auth(
@@ -136,11 +131,11 @@ router.get(
 router.get(
     "/:projectId/statistics",
     auth(
-        // Role.MANAGER,
-        // Role.ORGANIZATION_ADMIN,
-        // Role.ORGANIZATION_OWNER,
-        // Role.SUPER_ADMIN,
-        // Role.MEMBER
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
     ),
     validateRequest(
         ProjectValidation.getProjectStatisticsValidationSchema

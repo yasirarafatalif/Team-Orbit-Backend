@@ -2,7 +2,6 @@ import { TeamMemberStatus, TeamRole } from "../../../generated/prisma/enums";
 
 export interface ICreateTeam {
     name: string;
-    slug: string;
     description: string;
 }
 

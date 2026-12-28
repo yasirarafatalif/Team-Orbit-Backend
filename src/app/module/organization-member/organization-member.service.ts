@@ -7,6 +7,7 @@ import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMembe
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
 import { checkOrganizationMemberLimit } from '../../utils/organization-member.utils';
+import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
 
 const inviteMember = async (
     organizationId: string,
@@ -42,100 +43,13 @@ const inviteMember = async (
     }
 
     // Verify requester organization membership
-    const requesterMembership = await prisma.organizationMember.findFirst({
-        where: {
-            organizationId,
-            userId: user.userId,
-        },
-        select: {
-            organizationRole: true,
-        },
-    });
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    )
 
-
-    if (!requesterMembership) {
-        throw new AppError(
-            httpStatus.FORBIDDEN,
-            "You are not a member of this organization"
-        );
-    }
-
-    // Only Owner and Admin can invite
-    const allowedRoles: OrganizationMemberRole[] = [
-        OrganizationMemberRole.ORGANIZATION_OWNER,
-        OrganizationMemberRole.ORGANIZATION_ADMIN,
-    ];
-
-    if (
-        !allowedRoles.includes(
-            requesterMembership.organizationRole
-        )
-    ) {
-        throw new AppError(
-            httpStatus.FORBIDDEN,
-            "You don't have permission to invite members"
-        );
-    };
-
-
-    // Check organization subscription
-    // const activeSubscription = await prisma.subscription.findFirst({
-    //     where: {
-    //         organizationId,
-    //         status: SubscriptionStatus.ACTIVE,
-    //     },
-    //     include: {
-    //         plan: true,
-    //     },
-    //     orderBy: {
-    //         createdAt: "desc",
-    //     },
-    // });
-
-    // const now = new Date();
-
-    // const subscription =
-    //     activeSubscription &&
-    //         (!activeSubscription.endDate ||
-    //             isAfter(activeSubscription.endDate, now))
-    //         ? activeSubscription
-    //         : null;
-
-    // // No subscription or expired subscription = 5 members
-    // const memberLimit = subscription
-    //     ? subscription.plan.maxMembers
-    //     : 5;
-
-    // // null means unlimited
-    // if (memberLimit !== null) {
-    //     // Count active members
-    //     const existingMembers = await prisma.organizationMember.count({
-    //         where: {
-    //             organizationId,
-    //             status: OrganizationMemberStatus.ACTIVE,
-    //         },
-    //     });
-
-    //     // Count pending invitations that haven't expired
-    //     const pendingInvitations = await prisma.organizationInvitation.count({
-    //         where: {
-    //             organizationId,
-    //             status: OrganizationInvitationStatus.PENDING,
-    //             expiresAt: {
-    //                 gt: now,
-    //             },
-    //         },
-    //     });
-
-    //     const totalMembers = existingMembers + pendingInvitations;
-
-    //     if (totalMembers >= memberLimit) {
-    //         throw new AppError(
-    //             httpStatus.FORBIDDEN,
-    //             `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan to add more members.`
-    //         );
-    //     }
-    // }
 
     await checkOrganizationMemberLimit(
         prisma,
@@ -203,22 +117,6 @@ const inviteMember = async (
             httpStatus.CONFLICT,
             "A pending invitation already exists for this email"
         );
-        // if (existingInvitation.expiresAt > new Date()) {
-        //     throw new AppError(
-        //         httpStatus.CONFLICT,
-        //         "A pending invitation already exists for this email"
-        //     );
-        // }
-
-        // // Expired pending invitation update
-        // await prisma.organizationInvitation.update({
-        //     where: {
-        //         id: existingInvitation.id,
-        //     },
-        //     data: {
-        //         status: OrganizationInvitationStatus.EXPIRED,
-        //     },
-        // });
     }
 
     // Generate secure invitation token

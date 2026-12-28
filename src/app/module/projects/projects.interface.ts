@@ -22,7 +22,6 @@ export interface IProjectQuery {
 export interface IUpdateProject {
     name?: string;
     description?: string;
-    coverImage?: string;
     priority?: ProjectPriority;
     status?: ProjectStatus;
     startDate?: string | null;
