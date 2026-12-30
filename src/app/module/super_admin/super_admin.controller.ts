@@ -5,6 +5,7 @@ import { RequestWithUser } from "../../middleware/checkAuth";
 import { sendResponse } from '../../utils/sendResponse';
 import { Super_Admin_Services } from './super_admin.service';
 import { IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
+import { AppError } from '../../utils/AppError';
 
 // get all organization
 
@@ -207,9 +208,28 @@ const getSingleUser = catchAsync(
     }
 );
 
+const updateUserStatus = catchAsync(async (req: Request, res: Response) => {
+    const { userId } = req.params;
+    const { status } = req.body;
+
+
+    const result = await Super_Admin_Services.updateUserStatus(
+        userId as string,
+        status
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "User Status Updated Successfully",
+        data: result,
+    });
+});
+
 
 
 export const Super_Admin_Controller = {
+    updateUserStatus,
     getSingleUser,
     getDashboardOverview,
     getAllUsers,

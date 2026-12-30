@@ -23,18 +23,4 @@ router.patch(
 );
 
 
-
-router.get(
-  "/:userId",
-  auth(Role.SUPER_ADMIN),
-  UserController.getSingleUser
-);
-
-router.patch(
-  "/:userId/status",
-  auth(Role.SUPER_ADMIN),
-  validateRequest(UserValidations.UpdateUserStatusZodSchema),
-  UserController.updateUserStatus
-);
-
 export const UserRoutes = router;

@@ -1001,9 +1001,72 @@ const getSingleUser = async (userId: string) => {
     return user;
 };
 
+// update users status
+const updateUserStatus = async (
+    userId: string,
+    status: UserStatus
+) => {
+    if (
+        status !== UserStatus.ACTIVE &&
+        status !== UserStatus.BLOCKED
+    ) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Invalid user status."
+        );
+    }
+
+    const isUserExist = await prisma.user.findUnique({
+        where: {
+            id: userId,
+        },
+    });
+
+    if (
+        !isUserExist ||
+        isUserExist.isDeleted ||
+        isUserExist.status === UserStatus.DELETED
+    ) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found."
+        );
+    }
+
+    if (isUserExist.role === Role.SUPER_ADMIN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Super Admin status cannot be changed."
+        );
+    }
+
+    if (isUserExist.status === status) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            `User is already ${status.toLowerCase()}.`
+        );
+    }
+
+    const result = await prisma.user.update({
+        where: {
+            id: userId,
+        },
+        data: {
+            status,
+        },
+        omit: {
+            password: true,
+        },
+    });
+
+    return result;
+};
+
+
 
 
 export const Super_Admin_Services = {
+    updateUserStatus,
     getSingleUser,
     getAllUsers,
     getDashboardOverview,

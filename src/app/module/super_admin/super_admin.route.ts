@@ -87,12 +87,12 @@ router.get(
 );
 
 
-// router.patch(
-//     "/users/:userId/status",
-//     auth(Role.SUPER_ADMIN),
-//     validateRequest(SuperAdminValidation.updateUserStatus),
-//     Super_Admin_Controller.updateUserStatus
-// );
+router.patch(
+    "/users/:userId/status",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.UpdateUserStatusZodSchema),
+    Super_Admin_Controller.updateUserStatus
+);
 
 // router.patch(
 //     "/users/:userId/role",

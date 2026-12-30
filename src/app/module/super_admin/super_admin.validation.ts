@@ -90,8 +90,17 @@ const getSingleUserSchema = z.object({
     }),
 });
 
+const UpdateUserStatusZodSchema = z.object({
+    params: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+    body: z.object({
+        status: z.enum(["ACTIVE", "BLOCKED"]),
+    })
+});
 
 export const SuperAdminValidation = {
+    UpdateUserStatusZodSchema,
     getSingleUserSchema,
     getAllOrganizationRequestsSchema,
     reviewOrganizationRequestSchema,

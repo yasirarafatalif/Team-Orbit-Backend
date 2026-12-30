@@ -43,49 +43,7 @@ const updateProfile = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
-const getSingleUser = catchAsync(async (req: Request, res: Response) => {
-    const { userId } = req.params;
-
-    const result = await UserServices.getSingleUser(userId as string);
-
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "User Retrieved Successfully",
-        data: result,
-    });
-});
-
-
-const updateUserStatus = catchAsync(async (req: Request, res: Response) => {
-    const { userId } = req.params;
-    const { status } = req.body;
-
-    if (!status) {
-        throw new AppError(
-            httpStatus.BAD_REQUEST,
-            "User status is required."
-        );
-    }
-
-    const result = await UserServices.updateUserStatus(
-        userId as string,
-        status
-    );
-
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "User Status Updated Successfully",
-        data: result,
-    });
-});
-
-
-
 export const UserController = {
     uploadProfileImage,
     updateProfile,
-    updateUserStatus,
-    getSingleUser
 };
