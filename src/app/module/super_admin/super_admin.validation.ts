@@ -1,5 +1,5 @@
 import z from "zod";
-import { OrganizationRequestStatus, OrganizationStatus } from "../../../generated/prisma/enums";
+import { OrganizationRequestStatus, OrganizationStatus, Role } from "../../../generated/prisma/enums";
 
 
 const reviewOrganizationRequestSchema = z.object({
@@ -99,7 +99,25 @@ const UpdateUserStatusZodSchema = z.object({
     })
 });
 
+const updateUserRoleSchema = z.object({
+    params: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+
+    body: z.object({
+        role: z.enum([
+            Role.GUEST,
+            Role.MEMBER,
+            Role.MANAGER,
+            Role.ORGANIZATION_ADMIN,
+            Role.ORGANIZATION_OWNER,
+        ]),
+    }),
+});
+
+
 export const SuperAdminValidation = {
+    updateUserRoleSchema,
     UpdateUserStatusZodSchema,
     getSingleUserSchema,
     getAllOrganizationRequestsSchema,

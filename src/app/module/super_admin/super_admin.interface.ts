@@ -1,4 +1,4 @@
-import { OrganizationRequestStatus, OrganizationStatus, UserStatus } from "../../../generated/prisma/enums";
+import { OrganizationRequestStatus, OrganizationStatus, Role, UserStatus } from "../../../generated/prisma/enums";
 
 
 export interface IOrganizationRequestQuery {
@@ -27,4 +27,9 @@ export interface IUpdateOrganizationStatus {
 
 export interface IUpdateUserStatus {
   status: UserStatus;
+};
+
+
+export interface IUpdateUserRole {
+  role: Role;
 }

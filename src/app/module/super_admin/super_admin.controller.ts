@@ -6,6 +6,7 @@ import { sendResponse } from '../../utils/sendResponse';
 import { Super_Admin_Services } from './super_admin.service';
 import { IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
 import { AppError } from '../../utils/AppError';
+import { Role } from '../../../generated/prisma/enums';
 
 // get all organization
 
@@ -227,10 +228,32 @@ const updateUserStatus = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const updateUserRole = catchAsync(
+    async (req: Request, res: Response) => {
+        const { userId } = req.params;
+        const { role } = req.body;
+
+        const result = await Super_Admin_Services.updateUserRole(
+            userId as string,
+            role as Role
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "User Role Updated Successfully",
+            data: result,
+        });
+    }
+);
+
+
+
 
 export const Super_Admin_Controller = {
     updateUserStatus,
     getSingleUser,
+    updateUserRole,
     getDashboardOverview,
     getAllUsers,
     reviewOrganizationRequest,

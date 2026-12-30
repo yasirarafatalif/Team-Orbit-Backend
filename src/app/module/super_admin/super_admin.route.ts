@@ -94,12 +94,13 @@ router.patch(
     Super_Admin_Controller.updateUserStatus
 );
 
-// router.patch(
-//     "/users/:userId/role",
-//     auth(Role.SUPER_ADMIN),
-//     validateRequest(SuperAdminValidation.updateUserRole),
-//     Super_Admin_Controller.updateUserRole
-// );
+
+router.patch(
+    "/users/:userId/role",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.updateUserRoleSchema),
+    Super_Admin_Controller.updateUserRole
+);
 
 // router.delete(
 //     "/users/:userId",

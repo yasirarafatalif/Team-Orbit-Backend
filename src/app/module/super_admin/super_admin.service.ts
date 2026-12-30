@@ -1062,11 +1062,77 @@ const updateUserStatus = async (
     return result;
 };
 
+// update role 
+const updateUserRole = async (
+    userId: string,
+    role: Role
+) => {
+    if (!userId) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "User ID is required."
+        );
+    }
+
+    if (role === Role.SUPER_ADMIN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Cannot assign Super Admin role."
+        );
+    }
+
+    const isUserExist = await prisma.user.findUnique({
+        where: {
+            id: userId,
+        },
+    });
+
+    if (
+        !isUserExist ||
+        isUserExist.isDeleted ||
+        isUserExist.status === UserStatus.DELETED
+    ) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found."
+        );
+    }
+
+    if (isUserExist.role === Role.SUPER_ADMIN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Super Admin role cannot be changed."
+        );
+    }
+
+    if (isUserExist.role === role) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            `User already has ${role} role.`
+        );
+    }
+
+    const result = await prisma.user.update({
+        where: {
+            id: userId,
+        },
+        data: {
+            role,
+        },
+        omit: {
+            password: true,
+        },
+    });
+
+    return result;
+};
+
 
 
 
 export const Super_Admin_Services = {
     updateUserStatus,
+    updateUserRole,
     getSingleUser,
     getAllUsers,
     getDashboardOverview,
