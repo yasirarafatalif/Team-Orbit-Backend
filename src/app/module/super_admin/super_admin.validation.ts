@@ -84,7 +84,15 @@ const getOrganizationMembersSchema = z.object({
     }),
 });
 
+const getSingleUserSchema = z.object({
+    params: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+});
+
+
 export const SuperAdminValidation = {
+    getSingleUserSchema,
     getAllOrganizationRequestsSchema,
     reviewOrganizationRequestSchema,
     getAllOrganizationsSchema,

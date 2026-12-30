@@ -160,7 +160,6 @@ const getOrganizationMembers = catchAsync(
 );
 
 // dashboard overview
-
 const getDashboardOverview = catchAsync(
     async (req: Request, res: Response) => {
         const result =
@@ -175,9 +174,45 @@ const getDashboardOverview = catchAsync(
     }
 );
 
+// get all users
+const getAllUsers = catchAsync(async (req: Request, res: Response) => {
+    const query = req.query;
+
+    const result = await Super_Admin_Services.getAllUsers(query);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Users Retrieved Successfully",
+        data: result,
+    });
+});
+
+
+// get single user
+const getSingleUser = catchAsync(
+    async (req: Request, res: Response) => {
+        const { userId } = req.params;
+
+        const result = await Super_Admin_Services.getSingleUser(
+            userId as string
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "User Retrieved Successfully",
+            data: result,
+        });
+    }
+);
+
+
 
 export const Super_Admin_Controller = {
+    getSingleUser,
     getDashboardOverview,
+    getAllUsers,
     reviewOrganizationRequest,
     getAllOrganizationRequests,
     getAllOrganizations,

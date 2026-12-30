@@ -22,12 +22,7 @@ router.patch(
   UserController.updateProfile
 );
 
-// Admin management
-router.get(
-  "/",
-  auth(Role.SUPER_ADMIN),
-  UserController.getAllUsers
-);
+
 
 router.get(
   "/:userId",

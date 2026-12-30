@@ -71,5 +71,60 @@ router.get(
     Super_Admin_Controller.getDashboardOverview
 );
 
+//User Management
+router.get(
+    "/users",
+    auth(Role.SUPER_ADMIN),
+    Super_Admin_Controller.getAllUsers
+);
+
+
+router.get(
+    "/users/:userId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSingleUserSchema),
+    Super_Admin_Controller.getSingleUser
+);
+
+
+// router.patch(
+//     "/users/:userId/status",
+//     auth(Role.SUPER_ADMIN),
+//     validateRequest(SuperAdminValidation.updateUserStatus),
+//     Super_Admin_Controller.updateUserStatus
+// );
+
+// router.patch(
+//     "/users/:userId/role",
+//     auth(Role.SUPER_ADMIN),
+//     validateRequest(SuperAdminValidation.updateUserRole),
+//     Super_Admin_Controller.updateUserRole
+// );
+
+// router.delete(
+//     "/users/:userId",
+//     auth(Role.SUPER_ADMIN),
+//     Super_Admin_Controller.deleteUser
+// );
+
+// router.get(
+//     "/users/:userId/organizations",
+//     auth(Role.SUPER_ADMIN),
+//     Super_Admin_Controller.getUserOrganizations
+// );
+
+// router.get(
+//     "/users/:userId/payments",
+//     auth(Role.SUPER_ADMIN),
+//     Super_Admin_Controller.getUserPayments
+// );
+
+// router.get(
+//     "/users/:userId/subscriptions",
+//     auth(Role.SUPER_ADMIN),
+//     Super_Admin_Controller.getUserSubscriptions
+// );
+
+
 
 export const SuperAdminRoutes = router;

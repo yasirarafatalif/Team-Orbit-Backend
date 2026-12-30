@@ -122,93 +122,6 @@ const updateProfile = async (userId: string, payload: IUpdateUserProfilePayload)
 
 }
 
-// super_admin can get all user with filters
-const getAllUsers = async (query: IQuery) => {
-
-    const limit = query.limit ? Number(query.limit) : 10;
-    const page = query.page ? Number(query.page) : 1;
-    const skip = (page - 1) * limit;
-
-    const sortBy = query.sortBy ? query.sortBy : "createdAt";
-    const sortOrder = query.sortOrder ? query.sortOrder : "desc";
-
-    const andConditions: Prisma.UserWhereInput[] = [
-        {
-            isDeleted: false,
-            status: {
-                not: UserStatus.DELETED,
-            },
-        },
-    ];
-
-    if (query.search) {
-        andConditions.push({
-            OR: [
-                {
-                    name: {
-                        contains: query.search,
-                        mode: "insensitive",
-                    },
-                },
-                {
-                    email: {
-                        contains: query.search,
-                        mode: "insensitive",
-                    },
-                },
-                {
-                    contactNumber: {
-                        contains: query.search,
-                        mode: "insensitive",
-                    },
-                },
-            ],
-        });
-    }
-
-    if (query.role) {
-        andConditions.push({
-            role: query.role as Role,
-        });
-    }
-
-    if (query.status) {
-        andConditions.push({
-            status: query.status as UserStatus,
-        });
-    }
-
-    const users = await prisma.user.findMany({
-        where: {
-            AND: andConditions,
-        },
-        take: limit,
-        skip,
-        orderBy: {
-            [sortBy]: sortOrder,
-        },
-        omit: {
-            password: true,
-        },
-    });
-
-    const total = await prisma.user.count({
-        where: {
-            AND: andConditions,
-        },
-    });
-
-    return {
-        data: users,
-        meta: {
-            page,
-            limit,
-            total,
-            totalPages: Math.ceil(total / limit),
-        },
-    };
-};
-
 
 const getSingleUser = async (userId: string) => {
     if (!userId) {
@@ -307,6 +220,5 @@ export const UserServices = {
     uploadProfileImage,
     updateProfile,
     getSingleUser,
-    getAllUsers,
     updateUserStatus
 };

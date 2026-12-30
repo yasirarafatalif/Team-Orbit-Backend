@@ -43,20 +43,6 @@ const updateProfile = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
-
-const getAllUsers = catchAsync(async (req: Request, res: Response) => {
-    const query = req.query;
-
-    const result = await UserServices.getAllUsers(query);
-
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "Users Retrieved Successfully",
-        data: result,
-    });
-});
-
 const getSingleUser = catchAsync(async (req: Request, res: Response) => {
     const { userId } = req.params;
 
@@ -100,7 +86,6 @@ const updateUserStatus = catchAsync(async (req: Request, res: Response) => {
 export const UserController = {
     uploadProfileImage,
     updateProfile,
-    getAllUsers,
     updateUserStatus,
     getSingleUser
 };
