@@ -1127,10 +1127,69 @@ const updateUserRole = async (
     return result;
 };
 
+// user delete
+const deleteUser = async (userId: string) => {
+    const user = await prisma.user.findUnique({
+        where: {
+            id: userId,
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            isDeleted: true,
+            status: true,
+        },
+    });
+
+    if (
+        !user ||
+        user.isDeleted ||
+        user.status === UserStatus.DELETED
+    ) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found."
+        );
+    }
+
+    if (user.role === Role.SUPER_ADMIN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Super Admin cannot be deleted."
+        );
+    }
+
+    const result = await prisma.user.update({
+        where: {
+            id: userId,
+        },
+        data: {
+            isDeleted: true,
+            status: UserStatus.DELETED,
+            deletedAt: new Date(),
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            status: true,
+            isDeleted: true,
+            deletedAt: true,
+        },
+    });
+
+    return result;
+};
+
+
 
 
 
 export const Super_Admin_Services = {
+    deleteUser,
     updateUserStatus,
     updateUserRole,
     getSingleUser,

@@ -102,11 +102,13 @@ router.patch(
     Super_Admin_Controller.updateUserRole
 );
 
-// router.delete(
-//     "/users/:userId",
-//     auth(Role.SUPER_ADMIN),
-//     Super_Admin_Controller.deleteUser
-// );
+
+router.delete(
+    "/users/:userId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.deleteUserSchema),
+    Super_Admin_Controller.deleteUser
+);
 
 // router.get(
 //     "/users/:userId/organizations",

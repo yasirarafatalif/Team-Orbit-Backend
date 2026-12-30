@@ -116,7 +116,15 @@ const updateUserRoleSchema = z.object({
 });
 
 
+const deleteUserSchema = z.object({
+    params: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+});
+
+
 export const SuperAdminValidation = {
+    deleteUserSchema,
     updateUserRoleSchema,
     UpdateUserStatusZodSchema,
     getSingleUserSchema,

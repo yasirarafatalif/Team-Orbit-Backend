@@ -248,9 +248,28 @@ const updateUserRole = catchAsync(
 );
 
 
+const deleteUser = catchAsync(
+    async (req: Request, res: Response) => {
+        const { userId } = req.params;
+
+        const result = await Super_Admin_Services.deleteUser(
+            userId as string
+        );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "User Deleted Successfully",
+            data: result,
+        });
+    }
+);
+
+
 
 
 export const Super_Admin_Controller = {
+    deleteUser,
     updateUserStatus,
     getSingleUser,
     updateUserRole,
