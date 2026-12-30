@@ -266,9 +266,32 @@ const deleteUser = catchAsync(
 );
 
 
+const getUserOrganizations = catchAsync(
+    async (req: Request, res: Response) => {
+        const { userId } = req.params;
+        const query = req.query;
+
+        const result =
+            await Super_Admin_Services.getUserOrganizations(
+                userId as string, 
+                query
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "User Organizations Retrieved Successfully",
+            data: result,
+        });
+    }
+);
+
+
+
 
 
 export const Super_Admin_Controller = {
+    getUserOrganizations,
     deleteUser,
     updateUserStatus,
     getSingleUser,

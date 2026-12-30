@@ -110,11 +110,14 @@ router.delete(
     Super_Admin_Controller.deleteUser
 );
 
-// router.get(
-//     "/users/:userId/organizations",
-//     auth(Role.SUPER_ADMIN),
-//     Super_Admin_Controller.getUserOrganizations
-// );
+
+router.get(
+    "/users/:userId/organizations",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getUserOrganizationsSchema),
+    Super_Admin_Controller.getUserOrganizations
+);
+
 
 // router.get(
 //     "/users/:userId/payments",

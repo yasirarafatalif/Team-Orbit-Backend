@@ -32,4 +32,9 @@ export interface IUpdateUserStatus {
 
 export interface IUpdateUserRole {
   role: Role;
-}
+};
+
+export interface IGetUserOrganizationsQuery {
+    page?: string;
+    limit?: string;
+};

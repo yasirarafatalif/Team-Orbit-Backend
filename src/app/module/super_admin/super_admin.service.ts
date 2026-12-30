@@ -3,7 +3,7 @@ import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, 
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetUserOrganizationsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
@@ -1186,9 +1186,97 @@ const deleteUser = async (userId: string) => {
 
 
 
+const getUserOrganizations = async (
+    userId: string,
+    query: IGetUserOrganizationsQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const user = await prisma.user.findFirst({
+        where: {
+            id: userId,
+            isDeleted: false,
+            status: {
+                not: UserStatus.DELETED,
+            },
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+        },
+    });
+
+    if (!user) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found."
+        );
+    }
+
+    const whereConditions: Prisma.OrganizationMemberWhereInput = {
+        userId,
+        organization: {
+            deletedAt: null,
+        },
+    };
+
+    const [organizations, total] = await prisma.$transaction([
+        prisma.organizationMember.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                joinedAt: "desc",
+            },
+            select: {
+                id: true,
+                organizationRole: true,
+                joinedAt: true,
+                organization: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        description: true,
+                        logoUrl: true,
+                        status: true,
+                        createdAt: true,
+                        _count: {
+                            select: {
+                                members: true,
+                                teams: true,
+                                projects: true,
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+
+        prisma.organizationMember.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        user,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: organizations,
+    };
+};
+
 
 
 export const Super_Admin_Services = {
+    getUserOrganizations,
     deleteUser,
     updateUserStatus,
     updateUserRole,
