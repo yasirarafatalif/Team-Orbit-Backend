@@ -6,8 +6,10 @@ import { PaymentController } from "./payment.controller";
 
 const router = Router();
 
+
+// payment init
 router.post(
-    "/subscriptions/:subscriptionId/init",
+    "/:subscriptionId",
     auth(),
     validateRequest(PaymentValidation.createPayment),
     PaymentController.initPayment
@@ -20,9 +22,9 @@ router.get(
     PaymentController.getPaymentDetails
 );
 
-//payments history
+// Get Organization Payment History
 router.get(
-    "/organizations/:organizationId/history",
+    "/organizations/:organizationId",
     auth(),
     validateRequest(PaymentValidation.getPaymentHistory),
     PaymentController.getPaymentHistory
@@ -49,4 +51,22 @@ router.post(
 //     "/sslcommerz/ipn",
 //     PaymentController.ipnPayment
 // );
+
+
+// Request a Refund
+router.post(
+    "/:paymentId/refunds",
+    auth(),
+    // validateRequest(PaymentValidation.createRefund),
+    // PaymentController.createRefund
+);
+
+// Get Payment Refund Details
+router.get(
+    "/:paymentId/refunds",
+    auth(),
+    // validateRequest(PaymentValidation.getRefundDetails),
+    // PaymentController.getRefundDetails
+);
+
 export const PaymentRoute = router;

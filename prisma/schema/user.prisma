@@ -46,6 +46,9 @@ model User {
 
   tasks Task[] @relation("TaskCreator")
 
+  // refund
+  refunds Refund[]
+
   @@unique([email])
   @@map("users")
 }

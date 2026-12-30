@@ -133,3 +133,12 @@ enum SubscriptionStatus {
   PENDING
   PAST_DUE
 }
+
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  REJECTED
+}

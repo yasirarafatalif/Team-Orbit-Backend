@@ -17,6 +17,7 @@ import { SubscriptionRoute } from './app/module/subscription-management/subscrip
 import { PaymentRoute } from './app/module/payment-management/payment.route'
 import { OrganizationMemberRoutes } from './app/module/organization-member/organization-member.route'
 import { InvoiceRoute } from './app/module/invoice-management/invoice.route'
+import { RefundRoute } from './app/module/refund/refund.route'
 
 const app: Application = express()
 
@@ -52,6 +53,7 @@ app.use("/api/v1/plans", PlanManagementRoute);
 app.use("/api/v1/billing/subscriptions", SubscriptionRoute);
 app.use("/api/v1/billing/payments", PaymentRoute);
 app.use("/api/v1/billing/invoices", InvoiceRoute);
+app.use("/api/v1/billing/refunds", RefundRoute);
 
 
 
