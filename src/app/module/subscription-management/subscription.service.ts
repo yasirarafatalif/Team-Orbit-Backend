@@ -13,6 +13,8 @@ import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { ICreateSubscription } from "./subscription.interface";
 import { isAfter } from "date-fns";
+import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
+import { AuditLogService } from "../audit-log/audit-log.service";
 
 const createSubscription = async (
     organizationId: string,
@@ -40,34 +42,12 @@ const createSubscription = async (
     }
 
     //  Check permission
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!membership) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
-
-        if (!allowedRoles.includes(membership.organizationRole)) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "Only organization owner or admin can create a subscription"
-            );
-        }
-    }
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    )
 
     //  Check plan
     const plan = await prisma.plan.findFirst({
@@ -122,16 +102,34 @@ const createSubscription = async (
     }
 
     // Create pending subscription
-    const result = await prisma.subscription.create({
-        data: {
-            organizationId,
-            planId: payload.planId,
-            createdById: user.userId,
-            status: SubscriptionStatus.PENDING,
-        },
-        include: {
-            plan: true,
-        },
+    const result = await prisma.$transaction(async (tx) => {
+        const subscription = await tx.subscription.create({
+            data: {
+                organizationId,
+                planId: payload.planId,
+                createdById: user.userId,
+                status: SubscriptionStatus.PENDING,
+            },
+            include: {
+                plan: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "SUBSCRIPTION_CREATED",
+            entity: "SUBSCRIPTION",
+            entityId: subscription.id,
+            description: `A subscription was created for organization "${organization.name}".`,
+            metadata: {
+                organizationId,
+                planId: plan.id,
+                planName: plan.name,
+                status: SubscriptionStatus.PENDING,
+            },
+        }, tx);
+
+        return subscription;
     });
 
     return result;
@@ -309,35 +307,13 @@ const cancelSubscription = async (
     }
 
     // Check SUPER_ADMIN permission
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId: subscription.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
+    await checkOrganizationAdminPermission(
+        prisma,
+        subscription.organizationId,
+        user.userId,
+        user.role
+    )
 
-        if (!membership) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        // Only Owner and Admin can cancel
-        if (
-            membership.organizationRole !==
-            OrganizationMemberRole.ORGANIZATION_OWNER &&
-            membership.organizationRole !==
-            OrganizationMemberRole.ORGANIZATION_ADMIN
-        ) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "Only organization owner or admin can cancel subscription"
-            );
-        }
-    }
 
     // Check subscription status
     if (subscription.status !== SubscriptionStatus.ACTIVE) {
@@ -367,16 +343,34 @@ const cancelSubscription = async (
     }
 
     // Schedule cancellation
-    const updatedSubscription = await prisma.subscription.update({
-        where: {
-            id: subscriptionId,
-        },
-        data: {
-            cancelAtPeriodEnd: true,
-        },
-        include: {
-            plan: true,
-        },
+    const updatedSubscription = await prisma.$transaction(async (tx) => {
+        const updated = await tx.subscription.update({
+            where: {
+                id: subscriptionId,
+            },
+            data: {
+                cancelAtPeriodEnd: true,
+            },
+            include: {
+                plan: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "SUBSCRIPTION_CANCELLATION_SCHEDULED",
+            entity: "SUBSCRIPTION",
+            entityId: updated.id,
+            description: "Subscription cancellation was scheduled.",
+            metadata: {
+                organizationId: subscription.organizationId,
+                planId: subscription.planId,
+                previousCancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+                newCancelAtPeriodEnd: updated.cancelAtPeriodEnd,
+            },
+        }, tx);
+
+        return updated;
     });
 
     return updatedSubscription;
@@ -402,33 +396,12 @@ const resumeSubscription = async (
     }
 
     // Check organization membership
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId: subscription.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!membership) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        // Only Owner  can resume
-        if (
-            membership.organizationRole !==
-            OrganizationMemberRole.ORGANIZATION_OWNER
-        ) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "Only organization owner or admin can resume subscription"
-            );
-        }
-    }
+    await checkOrganizationAdminPermission(
+        prisma,
+        subscription.organizationId,
+        user.userId,
+        user.role
+    )
 
     // Check subscription status
     if (subscription.status !== SubscriptionStatus.ACTIVE) {
@@ -458,16 +431,34 @@ const resumeSubscription = async (
     }
 
     // Resume subscription
-    const updatedSubscription = await prisma.subscription.update({
-        where: {
-            id: subscriptionId,
-        },
-        data: {
-            cancelAtPeriodEnd: false,
-        },
-        include: {
-            plan: true,
-        },
+    const updatedSubscription = await prisma.$transaction(async (tx) => {
+        const updated = await tx.subscription.update({
+            where: {
+                id: subscriptionId,
+            },
+            data: {
+                cancelAtPeriodEnd: false,
+            },
+            include: {
+                plan: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "SUBSCRIPTION_CANCELLATION_RESUMED",
+            entity: "SUBSCRIPTION",
+            entityId: updated.id,
+            description: "Scheduled subscription cancellation was resumed.",
+            metadata: {
+                organizationId: subscription.organizationId,
+                planId: subscription.planId,
+                previousCancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+                newCancelAtPeriodEnd: updated.cancelAtPeriodEnd,
+            },
+        }, tx);
+
+        return updated;
     });
 
     return updatedSubscription;
@@ -500,34 +491,12 @@ const renewSubscription = async (
     }
 
     // Check permission
-    if (user.role !== Role.SUPER_ADMIN) {
-        const membership = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!membership) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
-
-        if (!allowedRoles.includes(membership.organizationRole)) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "Only organization owner or admin can renew subscription"
-            );
-        }
-    }
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    )
 
     // Prevent duplicate pending subscription
     const pendingSubscription = await prisma.subscription.findFirst({
@@ -576,17 +545,37 @@ const renewSubscription = async (
     }
 
     // Create new pending subscription
-    const result = await prisma.subscription.create({
-        data: {
-            organizationId,
-            planId: previousSubscription.planId,
-            createdById: user.userId,
-            status: SubscriptionStatus.PENDING,
-        },
-        include: {
-            plan: true,
-        },
+    const result = await prisma.$transaction(async (tx) => {
+        const subscription = await tx.subscription.create({
+            data: {
+                organizationId,
+                planId: previousSubscription.planId,
+                createdById: user.userId,
+                status: SubscriptionStatus.PENDING,
+            },
+            include: {
+                plan: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "SUBSCRIPTION_RENEWAL_REQUESTED",
+            entity: "SUBSCRIPTION",
+            entityId: subscription.id,
+            description: "A subscription renewal was requested.",
+            metadata: {
+                organizationId,
+                previousSubscriptionId: previousSubscription.id,
+                planId: previousSubscription.planId,
+                planName: previousSubscription.plan.name,
+                status: SubscriptionStatus.PENDING,
+            },
+        }, tx);
+
+        return subscription;
     });
+
     return result;
 };
 // Expire subscriptions
