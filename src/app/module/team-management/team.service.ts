@@ -5,7 +5,10 @@ import { IAddTeamMember, ICreateTeam, ITeamMemberQuery, ITeamQuery, IUpdateTeamM
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 import { isAfter } from "date-fns";
-import { checkOrganizationTeamLimit } from "../../utils/team.utils";
+import { checkOrganizationTeamLimit } from "../../utils/TeamLimitChechk.utils";
+import { generateSlug } from "../../utils/Slug-generator";
+import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
+import { AuditLogService } from "../audit-log/audit-log.service";
 
 const createTeam = async (
     organizationId: string,
@@ -19,6 +22,7 @@ const createTeam = async (
         },
     });
 
+
     if (!organization) {
         throw new AppError(
             httpStatus.NOT_FOUND,
@@ -27,55 +31,30 @@ const createTeam = async (
     }
     if (organization.status !== OrganizationStatus.ACTIVE) {
         throw new AppError(
-            httpStatus.NOT_FOUND,
-            "Organization was not active."
+            httpStatus.FORBIDDEN,
+            "Cannot create a team in an inactive organization."
         );
     }
 
-    const membership = await prisma.organizationMember.findFirst({
-        where: {
-            organizationId,
-            userId: user.userId,
-        },
-    });
-
-    if (!membership) {
-        throw new AppError(
-            httpStatus.FORBIDDEN,
-            "You are not a member of this organization"
-        );
-    }
-    if (membership.status !== OrganizationMemberStatus.ACTIVE) {
-        throw new AppError(
-            httpStatus.FORBIDDEN,
-            "You are not active for this organization"
-        );
-    }
-    if (
-        membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_ADMIN &&
-        membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_OWNER
-    ) {
-        throw new AppError(
-            httpStatus.FORBIDDEN,
-            "You are not a member of this organization"
-        );
-    }
-
+    // check member
+    await checkOrganizationAdminPermission(
+        prisma,
+        organizationId,
+        user.userId,
+        user.role
+    )
 
 
     // TODO: Check organization-level permission here.
-    // Only permitted organization members can create teams.
 
     // Check active subscription
     await checkOrganizationTeamLimit(
         prisma,
         organizationId
     );
-    const generateSlug = payload.name.toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-    if (!generateSlug) {
+    const slug = generateSlug(payload.name);
+
+    if (!slug || slug === "-") {
         throw new AppError(
             httpStatus.BAD_REQUEST,
             "Invalid team name for slug generation"
@@ -85,7 +64,7 @@ const createTeam = async (
     const existingTeam = await prisma.team.findFirst({
         where: {
             organizationId,
-            slug: generateSlug,
+            slug,
             deletedAt: null,
         },
     });
@@ -102,13 +81,29 @@ const createTeam = async (
             data: {
                 organizationId,
                 name: payload.name,
-                slug: generateSlug,
+                slug,
                 description: payload.description,
                 createdBy: user.userId,
             },
         });
 
         // Activity log will be created here.
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TEAM_CREATED",
+                entity: "TEAM",
+                entityId: team.id,
+                description: `Team "${team.name}" was created.`,
+                metadata: {
+                    organizationId,
+                    teamName: team.name,
+                    slug: team.slug,
+                },
+            },
+            tx
+        );
+
         // Team creator membership will also be created here
 
         await tx.teamMember.create({
@@ -659,6 +654,25 @@ const addTeamMember = async (
             },
         });
 
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TEAM_MEMBER_ADDED",
+                entity: "TEAM_MEMBER",
+                entityId: newMember.id,
+                description: `A new member was added to team "${team.name}".`,
+                metadata: {
+                    teamId,
+                    teamName: team.name,
+                    organizationId: team.organizationId,
+                    addedUserId: payload.userId,
+                    teamRole: TeamRole.TEAM_MEMBER,
+                },
+            },
+            tx
+        );
+
+
         return newMember;
     });
 };
@@ -682,6 +696,7 @@ const removeTeamMember = async (
             },
             select: {
                 id: true,
+                name: true,
                 organizationId: true,
             },
         });
@@ -698,6 +713,12 @@ const removeTeamMember = async (
             where: {
                 id: memberId,
                 teamId,
+            },
+            select: {
+                id: true,
+                userId: true,
+                teamRole: true,
+                status: true,
             },
         });
 
@@ -818,12 +839,32 @@ const removeTeamMember = async (
             }
         }
 
-        // Remove Member
-        return await tx.teamMember.delete({
+
+        const removedMember = await tx.teamMember.delete({
             where: {
                 id: memberId,
             },
         });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TEAM_MEMBER_REMOVED",
+                entity: "TEAM_MEMBER",
+                entityId: removedMember.id,
+                description: `A member was removed from team "${team.name}".`,
+                metadata: {
+                    teamId,
+                    teamName: team.name,
+                    organizationId: team.organizationId,
+                    removedUserId: teamMember.userId,
+                    previousTeamRole: teamMember.teamRole,
+                },
+            },
+            tx
+        );
+
+        return removedMember;
     });
 };
 
@@ -847,6 +888,7 @@ const updateTeamMember = async (
             },
             select: {
                 id: true,
+                name: true,
                 organizationId: true,
             },
         });
@@ -978,6 +1020,7 @@ const updateTeamMember = async (
                 where: {
                     teamId,
                     teamRole: TeamRole.TEAM_LEAD,
+                    status: TeamMemberStatus.ACTIVE,
                 },
             });
 
@@ -1028,7 +1071,35 @@ const updateTeamMember = async (
             },
         });
 
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TEAM_MEMBER_UPDATED",
+                entity: "TEAM_MEMBER",
+                entityId: updatedMember.id,
+                description: `Membership of a member in team "${team.name}" was updated.`,
+                metadata: {
+                    teamId,
+                    teamName: team.name,
+                    organizationId: team.organizationId,
+                    targetUserId: targetMember.userId,
+                    changes: {
+                        teamRole: {
+                            previous: targetMember.teamRole,
+                            new: updatedMember.teamRole,
+                        },
+                        status: {
+                            previous: targetMember.status,
+                            new: updatedMember.status,
+                        },
+                    },
+                },
+            },
+            tx
+        );
+
         return updatedMember;
+
     });
 };
 
@@ -1037,87 +1108,89 @@ const deleteTeam = async (
     teamId: string,
     user: RequestWithUser
 ) => {
-    // Check team
-    const team = await prisma.team.findFirst({
-        where: {
-            id: teamId,
-            deletedAt: null,
-            organization: {
-                deletedAt: null,
-            },
-        },
-    });
-
-    if (!team) {
-        throw new AppError(
-            httpStatus.NOT_FOUND,
-            "Team not found"
-        );
-    }
-
-    //  Super admin bypass
-    if (user.role !== Role.SUPER_ADMIN) {
-        //  Check organization membership
-        const member = await prisma.organizationMember.findFirst({
+    return await prisma.$transaction(async (tx) => {
+        // Check team
+        const team = await tx.team.findFirst({
             where: {
-                organizationId: team.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
+                id: teamId,
+                deletedAt: null,
+                organization: {
+                    deletedAt: null,
+                },
+            },
+            select: {
+                id: true,
+                name: true,
+                organizationId: true,
             },
         });
 
-        if (!member) {
+        if (!team) {
             throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not a member of this organization"
+                httpStatus.NOT_FOUND,
+                "Team not found"
             );
         }
 
-        //  Check permission
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
+        // Super admin bypass
+        await checkOrganizationAdminPermission(
+            prisma,
+            team.organizationId,
+            user.userId,
+            user.role
+        )
 
-        if (!allowedRoles.includes(member.organizationRole)) {
+
+        // Check active tasks
+        const activeTask = await tx.task.findFirst({
+            where: {
+                teamId,
+                deletedAt: null,
+            },
+            select: {
+                id: true,
+            },
+        });
+
+        if (activeTask) {
             throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You do not have permission to delete this team"
+                httpStatus.CONFLICT,
+                "This team has active tasks. Please reassign or delete those tasks first."
             );
         }
-    }
 
-    //  Check active tasks
-    const activeTask = await prisma.task.findFirst({
-        where: {
-            teamId,
-            deletedAt: null,
-        },
-        select: {
-            id: true,
-        },
-    });
+        // Soft delete team
+        const result = await tx.team.update({
+            where: {
+                id: teamId,
+            },
+            data: {
+                deletedAt: new Date(),
+                updatedBy: user.userId,
+            },
+        });
 
-    if (activeTask) {
-        throw new AppError(
-            httpStatus.CONFLICT,
-            "This team has active tasks. Please reassign or delete those tasks first."
+        // Audit Log
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TEAM_DELETED",
+                entity: "TEAM",
+                entityId: team.id,
+                description: `Team "${team.name}" was deleted.`,
+                metadata: {
+                    teamId: team.id,
+                    teamName: team.name,
+                    organizationId: team.organizationId,
+                },
+            },
+            tx
         );
-    }
 
-    // Soft delete team
-    const result = await prisma.team.update({
-        where: {
-            id: teamId,
-        },
-        data: {
-            deletedAt: new Date(),
-            updatedBy: user.userId,
-        },
+        return result;
     });
-
-    return result;
 };
+
 
 // team overview statistics
 const getTeamOverview = async (

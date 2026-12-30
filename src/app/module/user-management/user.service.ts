@@ -18,8 +18,39 @@ const uploadProfileImage = async (buffer: Buffer, userId: string) => {
         select: {
             imagePublicId: true,
             imageUrl: true,
+            status: true,
+            isDeleted: true,
+            emailVerified: true,
         },
     });
+
+    if (!currentUser) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "User not found."
+        );
+    }
+
+    if (currentUser.status === UserStatus.BLOCKED) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been blocked. Please contact support."
+        );
+    }
+
+    if (currentUser.isDeleted || currentUser.status === UserStatus.DELETED) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Your account has been deleted."
+        );
+    }
+
+    if (!currentUser.emailVerified) {
+        throw new AppError(
+            httpStatus.CONFLICT,
+            "Your email address has not been verified."
+        );
+    }
 
     const cloudinaryResult = await new Promise<UploadApiResponse>(
         (resolve, reject) => {
@@ -60,8 +91,12 @@ const uploadProfileImage = async (buffer: Buffer, userId: string) => {
         },
     });
 
-    if (currentUser?.imagePublicId && currentUser.imageUrl) {
-        await cloudinary.uploader.destroy(currentUser.imagePublicId);
+    if (currentUser.imagePublicId) {
+        try {
+            await cloudinary.uploader.destroy(currentUser.imagePublicId);
+        } catch (error) {
+            console.error("Failed to delete old profile image:", error);
+        }
     }
     return updatedUser;
 };

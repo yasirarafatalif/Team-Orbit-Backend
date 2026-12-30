@@ -6,7 +6,7 @@ import { IGetOrganizationInvitationsQuery, IInviteMember, IRespondOrganizationIn
 import { OrganizationInvitationStatus, OrganizationMemberRole, OrganizationMemberStatus, OrganizationStatus, Role, SubscriptionStatus, UserStatus } from '../../../generated/prisma/enums';
 import { createHash, randomBytes } from 'crypto';
 import { isAfter } from 'date-fns';
-import { checkOrganizationMemberLimit } from '../../utils/organization-member.utils';
+import { checkOrganizationMemberLimit } from '../../utils/MemberLimtCheck.utils';
 import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';

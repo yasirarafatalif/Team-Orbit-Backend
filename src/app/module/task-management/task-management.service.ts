@@ -6,6 +6,7 @@ import { AppError } from "../../utils/AppError";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
 import { Prisma } from "../../../generated/prisma/client";
+import { AuditLogService } from "../audit-log/audit-log.service";
 
 
 const createTask = async (
@@ -115,40 +116,63 @@ const createTask = async (
     }
 
     //  Create Task
-    const result = await prisma.task.create({
-        data: {
-            title: payload.title,
-            description: payload.description as string,
-            teamId: payload.teamId,
-            projectId,
-            priority: payload.priority,
-            startDate: payload.startDate
-                ? new Date(payload.startDate)
-                : null,
-            dueDate: payload.dueDate
-                ? new Date(payload.dueDate)
-                : null,
-            createdBy: user.userId,
-        },
-        include: {
-            team: {
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
+
+    const result = await prisma.$transaction(async (tx) => {
+        const task = await tx.task.create({
+            data: {
+                title: payload.title,
+                description: payload.description as string,
+                teamId: payload.teamId,
+                projectId,
+                priority: payload.priority,
+                startDate: payload.startDate
+                    ? new Date(payload.startDate)
+                    : null,
+                dueDate: payload.dueDate
+                    ? new Date(payload.dueDate)
+                    : null,
+                createdBy: user.userId,
+            },
+            include: {
+                team: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                creator: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
                 },
             },
-            creator: {
-                select: {
-                    id: true,
-                    name: true,
-                    email: true,
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TASK_CREATED",
+                entity: "TASK",
+                entityId: task.id,
+                description: `Task "${task.title}" was created.`,
+                metadata: {
+                    projectId,
+                    teamId: payload.teamId,
+                    taskTitle: task.title,
+                    priority: task.priority,
                 },
             },
-        },
+            tx
+        );
+
+        return task;
     });
 
     return result;
+
 };
 
 const getAllTasks = async (
@@ -447,63 +471,128 @@ const updateTask = async (
         );
     }
 
-    //  Update Task
-    const result = await prisma.task.update({
-        where: {
-            id: taskId,
-        },
-        data: {
-            ...(payload.title !== undefined && {
-                title: payload.title,
-            }),
 
-            ...(payload.description !== undefined && {
-                description: payload.description,
-            }),
+    // Update Task + Audit Log
+    const result = await prisma.$transaction(async (tx) => {
+        const updatedTask = await tx.task.update({
+            where: {
+                id: taskId,
+            },
+            data: {
+                ...(payload.title !== undefined && {
+                    title: payload.title,
+                }),
 
-            ...(payload.teamId !== undefined && {
-                teamId: payload.teamId,
-            }),
+                ...(payload.description !== undefined && {
+                    description: payload.description,
+                }),
 
-            ...(payload.priority !== undefined && {
-                priority: payload.priority,
-            }),
+                ...(payload.teamId !== undefined && {
+                    teamId: payload.teamId,
+                }),
 
-            ...(payload.status !== undefined && {
-                status: payload.status,
-            }),
+                ...(payload.priority !== undefined && {
+                    priority: payload.priority,
+                }),
 
-            ...(payload.startDate !== undefined && {
-                startDate: payload.startDate
-                    ? new Date(payload.startDate)
-                    : null,
-            }),
+                ...(payload.status !== undefined && {
+                    status: payload.status,
+                }),
 
-            ...(payload.dueDate !== undefined && {
-                dueDate: payload.dueDate
-                    ? new Date(payload.dueDate)
-                    : null,
-            }),
-        },
-        include: {
-            team: {
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
+                ...(payload.startDate !== undefined && {
+                    startDate: payload.startDate
+                        ? new Date(payload.startDate)
+                        : null,
+                }),
+
+                ...(payload.dueDate !== undefined && {
+                    dueDate: payload.dueDate
+                        ? new Date(payload.dueDate)
+                        : null,
+                }),
+            },
+            include: {
+                team: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                    },
+                },
+                creator: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
                 },
             },
-            creator: {
-                select: {
-                    id: true,
-                    name: true,
-                    email: true,
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TASK_UPDATED",
+                entity: "TASK",
+                entityId: updatedTask.id,
+                description: `Task "${updatedTask.title}" was updated.`,
+                metadata: {
+                    projectId: task.projectId,
+                    teamId: updatedTask.teamId,
+                    changes: {
+                        ...(payload.title !== undefined && {
+                            title: {
+                                previous: task.title,
+                                new: updatedTask.title,
+                            },
+                        }),
+                        ...(payload.description !== undefined && {
+                            description: {
+                                previous: task.description,
+                                new: updatedTask.description,
+                            },
+                        }),
+                        ...(payload.teamId !== undefined && {
+                            teamId: {
+                                previous: task.teamId,
+                                new: updatedTask.teamId,
+                            },
+                        }),
+                        ...(payload.priority !== undefined && {
+                            priority: {
+                                previous: task.priority,
+                                new: updatedTask.priority,
+                            },
+                        }),
+                        ...(payload.status !== undefined && {
+                            status: {
+                                previous: task.status,
+                                new: updatedTask.status,
+                            },
+                        }),
+                        ...(payload.startDate !== undefined && {
+                            startDate: {
+                                previous: task.startDate,
+                                new: updatedTask.startDate,
+                            },
+                        }),
+                        ...(payload.dueDate !== undefined && {
+                            dueDate: {
+                                previous: task.dueDate,
+                                new: updatedTask.dueDate,
+                            },
+                        }),
+                    },
                 },
             },
-        },
+            tx
+        );
+
+        return updatedTask;
     });
 
     return result;
+
 };
 
 
@@ -562,13 +651,35 @@ const deleteTask = async (
     }
 
     //  Soft delete task
-    const result = await prisma.task.update({
-        where: {
-            id: taskId,
-        },
-        data: {
-            deletedAt: new Date(),
-        },
+    const result = await prisma.$transaction(async (tx) => {
+        const deletedTask = await tx.task.update({
+            where: {
+                id: taskId,
+            },
+            data: {
+                deletedAt: new Date(),
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "TASK_DELETED",
+                entity: "TASK",
+                entityId: deletedTask.id,
+                description: `Task "${task.title}" was deleted.`,
+                metadata: {
+                    projectId: task.projectId,
+                    teamId: task.teamId,
+                    taskTitle: task.title,
+                    previousStatus: task.status,
+                    previousPriority: task.priority,
+                },
+            },
+            tx
+        );
+
+        return deletedTask;
     });
 
     return result;

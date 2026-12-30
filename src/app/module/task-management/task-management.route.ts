@@ -23,21 +23,38 @@ router.post(
 
 router.get(
     "/projects/:projectId/tasks",
-    auth(),
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
+    ),
     validateRequest(TaskManagementValidation.getAllTasks),
     TaskManagementController.getAllTasks
 );
 
 router.get(
     "/tasks/:taskId",
-    auth(),
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
+    ),
     validateRequest(TaskManagementValidation.getSingleTask),
     TaskManagementController.getSingleTask
 );
 
 router.patch(
     "/tasks/:taskId",
-    auth(),
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN
+    ),
     validateRequest(TaskManagementValidation.updateTask),
     TaskManagementController.updateTask
 );
@@ -45,10 +62,12 @@ router.patch(
 
 router.delete(
     "/tasks/:taskId",
-    auth(Role.MANAGER,
+    auth(
+        Role.MANAGER,
         Role.ORGANIZATION_ADMIN,
         Role.ORGANIZATION_OWNER,
-        Role.SUPER_ADMIN),
+        Role.SUPER_ADMIN
+    ),
     validateRequest(
         TaskManagementValidation.deleteTaskValidationSchema
     ),
@@ -57,14 +76,26 @@ router.delete(
 
 router.get(
     "/my-tasks",
-    auth(),
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
+    ),
     validateRequest(TaskManagementValidation.getMyTasks),
     TaskManagementController.getMyTasks
 );
 
 router.get(
     "/teams/:teamId/tasks",
-    auth(),
+    auth(
+        Role.MANAGER,
+        Role.ORGANIZATION_ADMIN,
+        Role.ORGANIZATION_OWNER,
+        Role.SUPER_ADMIN,
+        Role.MEMBER
+    ),
     validateRequest(TaskManagementValidation.getTeamTasksZodSchema),
     TaskManagementController.getTeamTasks
 );
