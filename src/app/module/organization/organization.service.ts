@@ -9,6 +9,7 @@ import { cloudinary } from '../../lib/cloudinary';
 import { Prisma } from '../../../generated/prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
+import { generateSlug } from '../../utils/Slug-generator';
 
 
 // Get All Public Organizations
@@ -417,7 +418,9 @@ const applyForOrganization = async (
             httpStatus.FORBIDDEN,
             "Your account has been deleted. Please contact support."
         );
-    }
+    };
+
+    const baseSlug = generateSlug(name);
 
 
     //  Check pending application by this user
@@ -438,7 +441,7 @@ const applyForOrganization = async (
     // Check organization slug
     const isSlugExist = await prisma.organization.findUnique({
         where: {
-            slug,
+            slug: baseSlug,
         },
     });
 
@@ -453,7 +456,7 @@ const applyForOrganization = async (
     const isRequestSlugExist =
         await prisma.organizationRequest.findFirst({
             where: {
-                slug,
+                slug: baseSlug,
                 status: OrganizationRequestStatus.PENDING,
             },
         });
@@ -498,7 +501,7 @@ const applyForOrganization = async (
         const result = await prisma.organizationRequest.create({
             data: {
                 name,
-                slug,
+                slug: baseSlug,
                 description: description as string,
 
                 applicantId: isUserExist.id,
@@ -595,7 +598,6 @@ const createOrganization = async (
 
     return result;
 };
-
 
 const getMyOrganizations = async (
     query: IQuery,
@@ -1383,8 +1385,72 @@ const deleteOrganization = async (
     return deletedOrganization;
 };
 
+// My organizations requests
+const getMyOrganizationRequests = async (
+    query: IQuery,
+    user: RequestWithUser,
+) => {
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const searchTerm = query.searchTerm || "";
+
+    const sortBy = query.sortBy || "createdAt";
+    const sortOrder = query.sortOrder || "desc";
+
+    const whereConditions: Prisma.OrganizationRequestWhereInput = {
+        applicantId: user.userId,
+        ...(searchTerm && {
+            OR: [
+                {
+                    name: {
+                        contains: searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    slug: {
+                        contains: searchTerm,
+                        mode: "insensitive",
+                    },
+                },
+            ],
+        }),
+    };
+
+    const orderBy: Prisma.OrganizationRequestOrderByWithRelationInput = {
+        [sortBy]: sortOrder,
+    };
+
+    const [requests, total] = await prisma.$transaction([
+        prisma.organizationRequest.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy,
+        }),
+
+        prisma.organizationRequest.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: requests,
+    };
+};
+
+
 export const OrganizationServices = {
     deleteOrganization,
+    getMyOrganizationRequests,
     updateOrganization,
     updateOrganizationStatus,
     getPublicOrganizations,

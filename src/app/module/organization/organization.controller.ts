@@ -299,10 +299,30 @@ const deleteOrganization = catchAsync(
     }
 );
 
+// get my organization requests
+const getMyOrganizationRequests = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await OrganizationServices.getMyOrganizationRequests(
+                req.query as IQuery,
+                req?.user as RequestWithUser
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Your organization requests retrieved successfully.",
+            data: result,
+        });
+    }
+);
+
+
 
 
 export const OrganizationController = {
     deleteOrganization,
+    getMyOrganizationRequests,
     updateOrganization,
     updateOrganizationStatus,
     getPublicOrganizations,

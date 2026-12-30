@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organization Request Update | TeamOrbit</title>
+</head>
+
+<body style="
+    margin: 0;
+    padding: 40px 15px;
+    background-color: #f3f4f6;
+    font-family: Arial, Helvetica, sans-serif;
+">
+
+    <div style="
+        max-width: 540px;
+        margin: 0 auto;
+        background-color: #ffffff;
+        border-radius: 12px;
+        overflow: hidden;
+    ">
+
+        <!-- Header -->
+        <div style="
+            padding: 30px;
+            text-align: center;
+            background-color: #2563eb;
+            color: #ffffff;
+        ">
+            <h1 style="margin: 0;">TeamOrbit</h1>
+            <p style="margin: 8px 0 0;">
+                Organization Request Update
+            </p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 35px 30px;">
+
+            <h2 style="color: #111827;">
+                Hello, <%= name %>
+            </h2>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                Thank you for your interest in creating an
+                organization on TeamOrbit.
+            </p>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                After reviewing your request, unfortunately,
+                we are unable to approve it at this time.
+            </p>
+
+            <!-- Rejection Message -->
+            <div style="
+                margin: 25px 0;
+                padding: 20px;
+                background-color: #fef2f2;
+                border-left: 4px solid #ef4444;
+                border-radius: 8px;
+            ">
+                <p style="
+                    margin: 0 0 10px;
+                    color: #b91c1c;
+                    font-size: 16px;
+                    font-weight: bold;
+                ">
+                    Organization Request Not Approved
+                </p>
+
+                <p style="
+                    margin: 0;
+                    color: #374151;
+                    line-height: 1.7;
+                ">
+                    Your organization request has been rejected
+                    by our review team.
+                </p>
+            </div>
+
+            <!-- Organization Details -->
+            <div style="
+                margin: 25px 0;
+                padding: 20px;
+                background-color: #eff6ff;
+                border-radius: 8px;
+            ">
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Organization:</strong>
+                    <%= organizationName %>
+                </p>
+
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Account Email:</strong>
+                    <%= email %>
+                </p>
+
+                <p style="margin: 8px 0; color: #374151;">
+                    <strong>Request Status:</strong>
+                    <span style="color: #dc2626; font-weight: bold;">
+                        Rejected
+                    </span>
+                </p>
+            </div>
+
+            <!-- Rejection Reason -->
+            <div style="
+                margin: 25px 0;
+                padding: 20px;
+                background-color: #f9fafb;
+                border: 1px solid #e5e7eb;
+                border-radius: 8px;
+            ">
+                <p style="
+                    margin: 0 0 10px;
+                    color: #111827;
+                    font-weight: bold;
+                ">
+                    Reason for Rejection
+                </p>
+
+                <p style="
+                    margin: 0;
+                    color: #4b5563;
+                    line-height: 1.7;
+                    word-break: break-word;
+                ">
+                    <%= rejectionReason %>
+                </p>
+            </div>
+
+            <p style="
+                color: #4b5563;
+                line-height: 1.7;
+            ">
+                We encourage you to review the reason above
+                and address the issue before submitting
+                another organization request.
+            </p>
+
+            <p style="
+                color: #6b7280;
+                font-size: 13px;
+                line-height: 1.7;
+            ">
+                We appreciate your understanding and hope
+                to welcome your organization to TeamOrbit
+                in the future.
+            </p>
+
+        </div>
+
+        <!-- Footer -->
+        <div style="
+            padding: 20px;
+            text-align: center;
+            background-color: #f9fafb;
+            color: #9ca3af;
+            font-size: 12px;
+        ">
+            <p>© <%= year %> TeamOrbit. All rights reserved.</p>
+            <p>Project Management Made Simple.</p>
+        </div>
+
+    </div>
+
+</body>
+</html>

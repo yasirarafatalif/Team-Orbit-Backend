@@ -34,18 +34,25 @@ app.use(express.urlencoded({ extended: true }))
 app.use(express.json())
 app.use(cookieParser())
 
-app.use('/api/v1/auth', AuthRoutes)
-app.use('/api/v1/user', UserRoutes)
-app.use('/api/v1/organization-requests', OrganizationRoutes)
-app.use('/api/v1/organization-members', OrganizationMemberRoutes)
-app.use('/api/v1/super_admin', SuperAdminRoutes)
-app.use('/api/v1/teams', TeamRoutes)
-app.use('/api/v1/projects', ProjectRoutes)
-app.use('/api/v1/task-management', TaskManagementRoute);
-app.use('/api/v1/plan-management', PlanManagementRoute);
+
+app.use("/api/v1/auth", AuthRoutes);
+app.use("/api/v1/users", UserRoutes);
+
+app.use("/api/v1/organization-requests", OrganizationRoutes);
+app.use("/api/v1/organization-members", OrganizationMemberRoutes);
+
+app.use("/api/v1/admin", SuperAdminRoutes);
+
+app.use("/api/v1/teams", TeamRoutes);
+app.use("/api/v1/projects", ProjectRoutes);
+app.use("/api/v1/tasks", TaskManagementRoute);
+
+app.use("/api/v1/plans", PlanManagementRoute);
+
 app.use("/api/v1/billing/subscriptions", SubscriptionRoute);
-app.use('/api/v1/billing/payments', PaymentRoute);
-app.use('/api/v1/billing/invoices', InvoiceRoute);
+app.use("/api/v1/billing/payments", PaymentRoute);
+app.use("/api/v1/billing/invoices", InvoiceRoute);
+
 
 
 // Basic route

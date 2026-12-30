@@ -9,6 +9,15 @@ import { upload } from "../../lib/multer";
 
 const router = Router();
 
+// apply for organization
+router.post(
+  "/",
+  auth(Role.GUEST, Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+  upload.single("OrganizationFile"),
+  validateRequest(OrganizationValidations.ApplyOrganizationZodSchema),
+  OrganizationController.applyForOrganization,
+);
+
 // Get All Public Organizations
 router.get(
   "/public",
@@ -28,16 +37,6 @@ router.get(
   OrganizationController.getPublicOrganizationDetails
 );
 
-// apply for organization
-
-router.post(
-  "/apply-for-organization",
-  auth(Role.GUEST, Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
-  upload.single("OrganizationFile"),
-  validateRequest(OrganizationValidations.ApplyOrganizationZodSchema),
-  OrganizationController.applyForOrganization,
-);
-
 // Create Organization
 router.post(
   "/create-organizations",
@@ -47,6 +46,16 @@ router.post(
   OrganizationController.createOrganization,
 );
 
+// Get My Organization Requests
+router.get(
+  "/my-requests",
+  auth(
+    Role.GUEST,
+    Role.ORGANIZATION_OWNER,
+    Role.SUPER_ADMIN
+  ),
+  OrganizationController.getMyOrganizationRequests
+);
 
 // Get My Organizations
 router.get(
@@ -76,7 +85,7 @@ router.get(
 
 // get all members in organizations
 router.get(
-  "/organizations/:organizationId/members",
+  "/:organizationId/members",
   auth(
     Role.MANAGER,
     Role.ORGANIZATION_ADMIN,
@@ -91,7 +100,7 @@ router.get(
 
 // get single members in organizations
 router.get(
-  "/organizations/:organizationId/members/:memberId",
+  "/:organizationId/members/:memberId",
   auth(
     Role.MEMBER,
     Role.MANAGER,
@@ -107,14 +116,14 @@ router.get(
 
 
 router.get(
-  "/:organizationId/my-invitations",
+  "/:organizationId/invitations",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER,),
   validateRequest(OrganizationValidations.getOrganizationInvitationsSchema),
   OrganizationController.getOrganizationInvitations
 );
 
 router.get(
-  "/:organizationId/my-invitations/:invitationId",
+  "/:organizationId/invitations/:invitationId",
   auth(Role.ORGANIZATION_OWNER, Role.ORGANIZATION_ADMIN, Role.MANAGER, Role.MEMBER, Role.SUPER_ADMIN),
   validateRequest(
     OrganizationValidations.getSingleOrganizationInvitationSchema

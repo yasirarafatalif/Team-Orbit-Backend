@@ -4,6 +4,8 @@ import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 import { IAcceptOrganization, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { EmailService } from '../../utils/email.service';
+import config from '../../config';
 
 
 
@@ -138,9 +140,7 @@ const getAllOrganizations = async (query: IOrganizationQuery) => {
     };
 };
 
-
 // get single organization
-
 const getSingleOrganization = async (organizationId: string) => {
     const organization = await prisma.organization.findFirst({
         where: {
@@ -190,7 +190,6 @@ const getSingleOrganization = async (organizationId: string) => {
 };
 
 // update organization
-
 const updateOrganizationStatus = async (
     organizationId: string,
     payload: IUpdateOrganizationStatus
@@ -231,9 +230,7 @@ const updateOrganizationStatus = async (
     return updatedOrganization;
 };
 
-
 // delete organization
-
 const deleteOrganization = async (organizationId: string) => {
     const organization = await prisma.organization.findFirst({
         where: {
@@ -269,20 +266,18 @@ const deleteOrganization = async (organizationId: string) => {
     };
 };
 
-
 const reviewOrganizationRequest = async (
     requestId: string,
     payload: IAcceptOrganization,
     user: RequestWithUser
 ) => {
-    // console.log( payload)
     const result = await prisma.$transaction(async (tx) => {
 
-        // Find request with applicant information
+        // Find organization request
         const request = await tx.organizationRequest.findUnique({
             where: {
                 id: requestId,
-            }
+            },
         });
 
         if (!request) {
@@ -298,6 +293,7 @@ const reviewOrganizationRequest = async (
                 "This request has already been processed."
             );
         }
+
         if (
             payload.action === "REJECTED" &&
             !payload.rejectionReason?.trim()
@@ -308,18 +304,35 @@ const reviewOrganizationRequest = async (
             );
         }
 
+        // Find applicant information
+        const applicant = await tx.user.findUnique({
+            where: {
+                id: request.applicantId,
+            },
+            select: {
+                id: true,
+                name: true,
+                email: true,
+            },
+        });
+
+        if (!applicant) {
+            throw new AppError(
+                httpStatus.NOT_FOUND,
+                "Applicant not found."
+            );
+        }
 
         // APPROVED
         if (payload.action === "APPROVED") {
+
             const organization = await tx.organization.create({
                 data: {
                     name: request.name,
                     slug: request.slug,
                     description: request.description,
-
                     logoPublicId: request.logoPublicId,
                     logoUrl: request.logoUrl,
-
                     createdBy: request.applicantId,
                     reviewedBy: user.userId,
                 },
@@ -329,58 +342,92 @@ const reviewOrganizationRequest = async (
                 data: {
                     organizationId: organization.id,
                     userId: request.applicantId,
-                    organizationRole: OrganizationMemberRole.ORGANIZATION_OWNER,
+                    organizationRole:
+                        OrganizationMemberRole.ORGANIZATION_OWNER,
                 },
             });
 
             await tx.organizationRequest.delete({
                 where: {
                     id: requestId,
-                }
+                },
             });
 
             await tx.user.update({
                 where: {
-                    id: request.applicantId
+                    id: request.applicantId,
                 },
                 data: {
-                    role: Role.ORGANIZATION_OWNER
-                }
-            })
+                    role: Role.ORGANIZATION_OWNER,
+                },
+            });
 
             return {
-                action: "APPROVED",
-                applicant: request.applicantId,
+                action: "APPROVED" as const,
+                applicant,
                 organization,
             };
         }
 
         // REJECTED
-        if (payload.action === "REJECTED") {
+        await tx.organizationRequest.delete({
+            where: {
+                id: requestId,
+            },
+        });
 
-            await tx.organizationRequest.delete({
-                where: {
-                    id: requestId,
+        return {
+            action: "REJECTED" as const,
+            applicant,
+            organizationName: request.name,
+            rejectionReason: payload.rejectionReason!.trim(),
+        };
+    });
+
+    // Send email after transaction commits
+    try {
+        if (result.action === "APPROVED") {
+
+            await EmailService.sendEmail({
+                // to: result.applicant.email,
+                to: "yasirarafatalif1@gmail.com",
+                subject: "Organization Request Approved | TeamOrbit",
+                templateName: "organization-request-approved",
+                templateData: {
+                    name: result.applicant.name,
+                    email: result.applicant.email,
+                    organizationName: result.organization.name,
+                    year: new Date().getFullYear(),
+                    loginUrl: `${config.frontend_url}/login`,
                 },
             });
 
-            return {
-                action: "REJECTED",
-                applicant: request.applicantId,
-                rejectionReason: payload.rejectionReason!,
-            };
-        }
-    });
+        } else {
 
-    // Email will be sent here, after transaction commits
-    // if (payload.action === "REJECTED") {
-    //     // TODO: Send rejection email to result.applicant.email
-    //     console.log("Email send.")
-    // }
+            await EmailService.sendEmail({
+                // to: result.applicant.email,
+                to: "yasirarafatalif1@gmail.com",
+                subject: "Organization Request Update | TeamOrbit",
+                templateName: "organization-request-rejected",
+                templateData: {
+                    name: result.applicant.name,
+                    email: result.applicant.email,
+                    organizationName: result.organizationName,
+                    rejectionReason: result.rejectionReason,
+                    year: new Date().getFullYear(),
+                },
+            });
+
+        }
+    } catch (error) {
+        console.error(
+            "Organization request email failed:",
+            error
+        );
+    }
 
     return result;
 };
-
 
 // super_admin get all requested organizations with filters
 const getAllOrganizationRequests = async (

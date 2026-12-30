@@ -32,17 +32,6 @@ const ApplyOrganizationZodSchema = z.object({
       .trim()
       .min(2, "Organization name must be at least 2 characters")
       .max(100, "Organization name cannot exceed 100 characters"),
-
-    slug: z
-      .string()
-      .trim()
-      .min(2, "Slug must be at least 2 characters")
-      .max(100, "Slug cannot exceed 100 characters")
-      .regex(
-        /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-        "Slug must contain only lowercase letters, numbers and hyphens"
-      ),
-
     description: z
       .string()
       .trim()

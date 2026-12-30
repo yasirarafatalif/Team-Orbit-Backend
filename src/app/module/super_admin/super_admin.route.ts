@@ -58,8 +58,6 @@ router.get(
 );
 
 
-
-
 // Review organization request (Approve / Reject)
 router.patch(
     "/organization-requests/review/:requestId",

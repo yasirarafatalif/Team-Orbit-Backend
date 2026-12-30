@@ -12,7 +12,6 @@ export interface IAcceptOrganization {
 
 export interface ICreateOrganization {
   name: string;
-  slug: string;
   description?: string;
   logoPublicId?: string;
   logoUrl?: string;
