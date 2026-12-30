@@ -64,4 +64,12 @@ router.patch(
     Super_Admin_Controller.reviewOrganizationRequest
 );
 
+
+router.get(
+    "/dashboard/overview",
+    auth(Role.SUPER_ADMIN),
+    Super_Admin_Controller.getDashboardOverview
+);
+
+
 export const SuperAdminRoutes = router;

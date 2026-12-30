@@ -1,5 +1,5 @@
 import httpStatus from 'http-status';
-import { OrganizationMemberRole, OrganizationRequestStatus, Prisma, Role } from "../../../generated/prisma/client";
+import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, PaymentStatus, Prisma, Role, SubscriptionStatus, UserStatus } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
@@ -599,7 +599,268 @@ const getOrganizationMembers = async (
 };
 
 
+// dashboard overview
+const getDashboardOverview = async () => {
+    const now = new Date();
+
+    // Last 12 months
+    const startDate = new Date(
+        Date.UTC(
+            now.getUTCFullYear(),
+            now.getUTCMonth() - 11,
+            1
+        )
+    );
+
+    const [
+        totalUsers,
+        activeUsers,
+        blockedUsers,
+        deletedUsers,
+
+        totalOrganizations,
+        activeOrganizations,
+        suspendedOrganizations,
+        archivedOrganizations,
+
+        totalSubscriptions,
+        activeSubscriptions,
+        expiredSubscriptions,
+        cancelledSubscriptions,
+        pendingSubscriptions,
+        pastDueSubscriptions,
+
+        totalPayments,
+        pendingPayments,
+        processingPayments,
+        successfulPayments,
+        failedPayments,
+        cancelledPayments,
+        expiredPayments,
+
+        revenueByCurrency,
+        monthlyPayments,
+    ] = await Promise.all([
+        // Users
+        prisma.user.count({
+            where: {
+                isDeleted: false,
+                status: { not: UserStatus.DELETED },
+            },
+        }),
+        prisma.user.count({
+            where: {
+                isDeleted: false,
+                status: UserStatus.ACTIVE,
+            },
+        }),
+        prisma.user.count({
+            where: {
+                isDeleted: false,
+                status: UserStatus.BLOCKED,
+            },
+        }),
+        prisma.user.count({
+            where: {
+                OR: [
+                    { isDeleted: true },
+                    { status: UserStatus.DELETED },
+                ],
+            },
+        }),
+
+        // Organizations
+        prisma.organization.count({
+            where: { deletedAt: null },
+        }),
+        prisma.organization.count({
+            where: {
+                deletedAt: null,
+                status: OrganizationStatus.ACTIVE,
+            },
+        }),
+        prisma.organization.count({
+            where: {
+                deletedAt: null,
+                status: OrganizationStatus.SUSPENDED,
+            },
+        }),
+        prisma.organization.count({
+            where: {
+                deletedAt: null,
+                status: OrganizationStatus.ARCHIVED,
+            },
+        }),
+
+        // Subscriptions
+        prisma.subscription.count(),
+        prisma.subscription.count({
+            where: { status: SubscriptionStatus.ACTIVE },
+        }),
+        prisma.subscription.count({
+            where: { status: SubscriptionStatus.EXPIRED },
+        }),
+        prisma.subscription.count({
+            where: { status: SubscriptionStatus.CANCELLED },
+        }),
+        prisma.subscription.count({
+            where: { status: SubscriptionStatus.PENDING },
+        }),
+        prisma.subscription.count({
+            where: { status: SubscriptionStatus.PAST_DUE },
+        }),
+
+        // Payments
+        prisma.payment.count(),
+        prisma.payment.count({
+            where: { status: PaymentStatus.PENDING },
+        }),
+        prisma.payment.count({
+            where: { status: PaymentStatus.PROCESSING },
+        }),
+        prisma.payment.count({
+            where: { status: PaymentStatus.SUCCESS },
+        }),
+        prisma.payment.count({
+            where: { status: PaymentStatus.FAILED },
+        }),
+        prisma.payment.count({
+            where: { status: PaymentStatus.CANCELLED },
+        }),
+        prisma.payment.count({
+            where: { status: PaymentStatus.EXPIRED },
+        }),
+
+        // Total revenue grouped by currency
+        prisma.payment.groupBy({
+            by: ["currency"],
+            where: {
+                status: PaymentStatus.SUCCESS,
+            },
+            _sum: {
+                amount: true,
+            },
+            _count: {
+                _all: true,
+            },
+        }),
+
+        // Successful payments of last 12 months
+        prisma.payment.findMany({
+            where: {
+                status: PaymentStatus.SUCCESS,
+                paidAt: {
+                    gte: startDate,
+                    not: null,
+                },
+            },
+            select: {
+                amount: true,
+                currency: true,
+                paidAt: true,
+            },
+            orderBy: {
+                paidAt: "asc",
+            },
+        }),
+    ]);
+
+    // Monthly revenue grouped by currency
+    const monthlyRevenueMap = new Map<
+        string,
+        {
+            month: string;
+            revenue: Record<string, number>;
+        }
+    >();
+
+    // Initialize last 12 months
+    for (let i = 0; i < 12; i++) {
+        const date = new Date(
+            Date.UTC(
+                startDate.getUTCFullYear(),
+                startDate.getUTCMonth() + i,
+                1
+            )
+        );
+
+        const month = date.toISOString().slice(0, 7);
+
+        monthlyRevenueMap.set(month, {
+            month,
+            revenue: {},
+        });
+    }
+
+    // Calculate monthly revenue
+    for (const payment of monthlyPayments) {
+        if (!payment.paidAt) continue;
+
+        const month = payment.paidAt
+            .toISOString()
+            .slice(0, 7);
+
+        const monthData = monthlyRevenueMap.get(month);
+
+        if (!monthData) continue;
+
+        const currentAmount =
+            monthData.revenue[payment.currency] || 0;
+
+        monthData.revenue[payment.currency] =
+            currentAmount + Number(payment.amount);
+    }
+
+    const totalRevenue = revenueByCurrency.map((item) => ({
+        currency: item.currency,
+        amount: Number(item._sum.amount || 0),
+        successfulPayments: item._count._all,
+    }));
+
+    return {
+        users: {
+            total: totalUsers,
+            active: activeUsers,
+            blocked: blockedUsers,
+            deleted: deletedUsers,
+        },
+
+        organizations: {
+            total: totalOrganizations,
+            active: activeOrganizations,
+            suspended: suspendedOrganizations,
+            archived: archivedOrganizations,
+        },
+
+        subscriptions: {
+            total: totalSubscriptions,
+            active: activeSubscriptions,
+            expired: expiredSubscriptions,
+            cancelled: cancelledSubscriptions,
+            pending: pendingSubscriptions,
+            pastDue: pastDueSubscriptions,
+        },
+
+        payments: {
+            total: totalPayments,
+            pending: pendingPayments,
+            processing: processingPayments,
+            successful: successfulPayments,
+            failed: failedPayments,
+            cancelled: cancelledPayments,
+            expired: expiredPayments,
+        },
+
+        revenue: {
+            total: totalRevenue,
+            monthly: Array.from(monthlyRevenueMap.values()),
+        },
+    };
+};
+
+
 export const Super_Admin_Services = {
+    getDashboardOverview,
     getAllOrganizationRequests,
     reviewOrganizationRequest,
     getAllOrganizations,

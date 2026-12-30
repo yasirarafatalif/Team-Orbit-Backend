@@ -159,7 +159,25 @@ const getOrganizationMembers = catchAsync(
     }
 );
 
+// dashboard overview
+
+const getDashboardOverview = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await Super_Admin_Services.getDashboardOverview();
+
+        sendResponse(res, {
+            success: true,
+            statusCode: httpStatus.OK,
+            message: "Dashboard overview retrieved successfully",
+            data: result,
+        });
+    }
+);
+
+
 export const Super_Admin_Controller = {
+    getDashboardOverview,
     reviewOrganizationRequest,
     getAllOrganizationRequests,
     getAllOrganizations,
