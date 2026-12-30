@@ -238,9 +238,32 @@ const getSingleRefundSchema = z.object({
 });
 
 
+const getAllAuditLogsSchema = z.object({
+    query: z.object({
+        page: z.string().optional(),
+        limit: z.string().optional(),
+        search: z.string().optional(),
+        action: z.string().optional(),
+        entity: z.string().optional(),
+        actorId: z.string().uuid().optional(),
+        startDate: z.string().datetime().optional(),
+        endDate: z.string().datetime().optional(),
+    }),
+});
+
+const getSingleAuditLogSchema = z.object({
+    params: z.object({
+        auditLogId: z.string().uuid(),
+    }),
+});
+
+
+
 
 
 export const SuperAdminValidation = {
+    getAllAuditLogsSchema,
+    getSingleAuditLogSchema,
     getSingleRefundSchema,
     getAllRefundsSchema,
     getSinglePaymentSchema,

@@ -202,7 +202,20 @@ router.get(
 );
 
 
+// Audit Logs
+router.get(
+    "/audit-logs",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getAllAuditLogsSchema),
+    Super_Admin_Controller.getAllAuditLogs
+);
 
+router.get(
+    "/audit-logs/:auditLogId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSingleAuditLogSchema),
+    Super_Admin_Controller.getSingleAuditLog
+);
 
 
 export const SuperAdminRoutes = router;

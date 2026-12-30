@@ -92,5 +92,17 @@ export interface IGetAllAuditQuery {
 };
 
 
+export interface IAuditLogQuery {
+  page?: string;
+  limit?: string;
+  search?: string;
+  action?: string;
+  entity?: string;
+  actorId?: string;
+  startDate?: string;
+  endDate?: string;
+};
+
+
 
 

@@ -4,7 +4,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { sendResponse } from '../../utils/sendResponse';
 import { Super_Admin_Services } from './super_admin.service';
-import { IGetAllPaymentsQuery, IGetAllRefundsQuery, IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
+import { IAuditLogQuery, IGetAllAuditQuery, IGetAllPaymentsQuery, IGetAllRefundsQuery, IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
 import { AppError } from '../../utils/AppError';
 import { Role } from '../../../generated/prisma/enums';
 
@@ -413,7 +413,51 @@ const getSingleRefund = catchAsync(async (req, res) => {
     });
 });
 
+
+// Get All Audit Logs
+const getAllAuditLogs = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await Super_Admin_Services.getAllAuditLogs(
+                req.query as unknown as IGetAllAuditQuery
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Audit logs retrieved successfully!",
+            meta: {
+                page: result.meta.page,
+                limit: result.meta.limit,
+                total: result.meta.total,
+                totalPages: result.meta.totalPage,
+            },
+            data: result.data,
+        });
+    }
+);
+
+// Get Single Audit Log
+const getSingleAuditLog = catchAsync(
+    async (req: Request, res: Response) => {
+        const result =
+            await Super_Admin_Services.getAuditLogById(
+                req.params.auditLogId as string
+            );
+
+        sendResponse(res, {
+            statusCode: httpStatus.OK,
+            success: true,
+            message: "Audit log retrieved successfully!",
+            data: result,
+        });
+    }
+);
+
+
 export const Super_Admin_Controller = {
+    getAllAuditLogs,
+    getSingleAuditLog,
     getSingleRefund,
     getAllRefunds,
     getSinglePayment,
