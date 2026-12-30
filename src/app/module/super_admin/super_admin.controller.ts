@@ -50,18 +50,16 @@ const getSingleOrganization = catchAsync(
     }
 );
 
-
 // update organization 
-
 const updateOrganizationStatus = catchAsync(
     async (req: Request, res: Response) => {
         const { organizationId } = req.params;
 
-        const result =
-            await Super_Admin_Services.updateOrganizationStatus(
-                organizationId as string,
-                req.body
-            );
+        const result = await Super_Admin_Services.updateOrganizationStatus(
+            req.params.organizationId as string,
+            req.body,
+            req.user as RequestWithUser
+        );
 
         sendResponse(res, {
             statusCode: httpStatus.OK,
@@ -74,13 +72,13 @@ const updateOrganizationStatus = catchAsync(
 
 
 // delete organization
-
 const deleteOrganization = catchAsync(
     async (req: Request, res: Response) => {
         const { organizationId } = req.params;
 
         const result = await Super_Admin_Services.deleteOrganization(
-            organizationId as string
+            organizationId as string,
+            req?.user as RequestWithUser
         );
 
         sendResponse(res, {
@@ -216,7 +214,8 @@ const updateUserStatus = catchAsync(async (req: Request, res: Response) => {
 
     const result = await Super_Admin_Services.updateUserStatus(
         userId as string,
-        status
+        status,
+        req?.user as RequestWithUser
     );
 
     sendResponse(res, {
@@ -234,8 +233,9 @@ const updateUserRole = catchAsync(
         const { role } = req.body;
 
         const result = await Super_Admin_Services.updateUserRole(
-            userId as string,
-            role as Role
+            req.params.userId as string,
+            req.body.role,
+            req.user as RequestWithUser
         );
 
         sendResponse(res, {
@@ -253,7 +253,8 @@ const deleteUser = catchAsync(
         const { userId } = req.params;
 
         const result = await Super_Admin_Services.deleteUser(
-            userId as string
+            userId as string,
+            req?.user as RequestWithUser
         );
 
         sendResponse(res, {

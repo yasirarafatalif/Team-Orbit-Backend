@@ -3,10 +3,11 @@ import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, 
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IGetAllPaymentsQuery, IGetAllRefundsQuery, IGetAllSubscriptionsQuery, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetAllAuditQuery, IGetAllPaymentsQuery, IGetAllRefundsQuery, IGetAllSubscriptionsQuery, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 
 
@@ -193,7 +194,8 @@ const getSingleOrganization = async (organizationId: string) => {
 // update organization
 const updateOrganizationStatus = async (
     organizationId: string,
-    payload: IUpdateOrganizationStatus
+    payload: IUpdateOrganizationStatus,
+    admin: RequestWithUser
 ) => {
     const isOrganizationExist = await prisma.organization.findFirst({
         where: {
@@ -202,6 +204,7 @@ const updateOrganizationStatus = async (
         },
         select: {
             id: true,
+            name: true,
             status: true,
         },
     });
@@ -212,6 +215,7 @@ const updateOrganizationStatus = async (
             "Organization not found"
         );
     }
+
     if (isOrganizationExist.status === payload.status) {
         throw new AppError(
             httpStatus.CONFLICT,
@@ -219,20 +223,44 @@ const updateOrganizationStatus = async (
         );
     }
 
-    const updatedOrganization = await prisma.organization.update({
-        where: {
-            id: organizationId,
-        },
-        data: {
-            status: payload.status,
-        },
+    const previousStatus = isOrganizationExist.status;
+
+    const updatedOrganization = await prisma.$transaction(async (tx) => {
+        const organization = await tx.organization.update({
+            where: {
+                id: organizationId,
+            },
+            data: {
+                status: payload.status,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: admin.userId,
+                action: "ORGANIZATION_STATUS_UPDATED",
+                entity: "ORGANIZATION",
+                entityId: organizationId,
+                description: `Organization ${isOrganizationExist.name} status changed from ${previousStatus} to ${payload.status}.`,
+                metadata: {
+                    previousStatus,
+                    newStatus: payload.status,
+                },
+            },
+            tx
+        );
+
+        return organization;
     });
 
     return updatedOrganization;
 };
 
 // delete organization
-const deleteOrganization = async (organizationId: string) => {
+const deleteOrganization = async (
+    organizationId: string,
+    admin: RequestWithUser
+) => {
     const organization = await prisma.organization.findFirst({
         where: {
             id: organizationId,
@@ -242,6 +270,7 @@ const deleteOrganization = async (organizationId: string) => {
             id: true,
             name: true,
             slug: true,
+            status: true,
         },
     });
 
@@ -252,21 +281,44 @@ const deleteOrganization = async (organizationId: string) => {
         );
     }
 
-    await prisma.organization.update({
-        where: {
-            id: organizationId,
-        },
-        data: {
-            deletedAt: new Date(),
-        },
+    const deletedAt = new Date();
+
+    const result = await prisma.$transaction(async (tx) => {
+        await tx.organization.update({
+            where: {
+                id: organizationId,
+            },
+            data: {
+                deletedAt,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: admin.userId,
+                action: "ORGANIZATION_DELETED",
+                entity: "ORGANIZATION",
+                entityId: organizationId,
+                description: `Organization ${organization.name} (${organization.slug}) was deleted by Super Admin.`,
+                metadata: {
+                    previousStatus: organization.status,
+                    deletedAt: deletedAt.toISOString(),
+                },
+            },
+            tx
+        );
+
+        return {
+            ...organization,
+            deletedAt,
+        };
     });
 
-    return {
-        ...organization,
-        deletedAt: new Date(),
-    };
+    return result;
 };
 
+
+// Review Organization
 const reviewOrganizationRequest = async (
     requestId: string,
     payload: IAcceptOrganization,
@@ -274,7 +326,6 @@ const reviewOrganizationRequest = async (
 ) => {
     const result = await prisma.$transaction(async (tx) => {
 
-        // Find organization request
         const request = await tx.organizationRequest.findUnique({
             where: {
                 id: requestId,
@@ -305,7 +356,6 @@ const reviewOrganizationRequest = async (
             );
         }
 
-        // Find applicant information
         const applicant = await tx.user.findUnique({
             where: {
                 id: request.applicantId,
@@ -363,6 +413,25 @@ const reviewOrganizationRequest = async (
                 },
             });
 
+            await AuditLogService.createAuditLog(
+                {
+                    actorId: user.userId,
+                    action: "ORGANIZATION_REQUEST_APPROVED",
+                    entity: "ORGANIZATION_REQUEST",
+                    entityId: requestId,
+                    description: `Organization request approved for ${organization.name}.`,
+                    metadata: {
+                        applicantId: applicant.id,
+                        applicantEmail: applicant.email,
+                        organizationId: organization.id,
+                        organizationName: organization.name,
+                        previousUserRole: Role.GUEST,
+                        newUserRole: Role.ORGANIZATION_OWNER,
+                    },
+                },
+                tx
+            );
+
             return {
                 action: "APPROVED" as const,
                 applicant,
@@ -376,6 +445,23 @@ const reviewOrganizationRequest = async (
                 id: requestId,
             },
         });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.userId,
+                action: "ORGANIZATION_REQUEST_REJECTED",
+                entity: "ORGANIZATION_REQUEST",
+                entityId: requestId,
+                description: `Organization request rejected for ${request.name}.`,
+                metadata: {
+                    applicantId: applicant.id,
+                    applicantEmail: applicant.email,
+                    organizationName: request.name,
+                    rejectionReason: payload.rejectionReason!.trim(),
+                },
+            },
+            tx
+        );
 
         return {
             action: "REJECTED" as const,
@@ -429,6 +515,7 @@ const reviewOrganizationRequest = async (
 
     return result;
 };
+
 
 // super_admin get all requested organizations with filters
 const getAllOrganizationRequests = async (
@@ -523,7 +610,6 @@ const getAllOrganizationRequests = async (
 
 
 // get single organization member
-
 const getOrganizationMembers = async (
     organizationId: string,
     query: IOrganizationQuery
@@ -1004,7 +1090,8 @@ const getSingleUser = async (userId: string) => {
 // update users status
 const updateUserStatus = async (
     userId: string,
-    status: UserStatus
+    status: UserStatus,
+    admin: RequestWithUser
 ) => {
     if (
         status !== UserStatus.ACTIVE &&
@@ -1047,16 +1134,50 @@ const updateUserStatus = async (
         );
     }
 
-    const result = await prisma.user.update({
-        where: {
-            id: userId,
-        },
-        data: {
-            status,
-        },
-        omit: {
-            password: true,
-        },
+    const previousStatus = isUserExist.status;
+
+    const result = await prisma.$transaction(async (tx) => {
+        const updatedUser = await tx.user.update({
+            where: {
+                id: userId,
+            },
+            data: {
+                status,
+            },
+            omit: {
+                password: true,
+            },
+        });
+
+        // await tx.auditLog.create({
+        //     data: {
+        //         actorId: admin.userId,
+        //         action: `USER_${status}`,
+        //         entity: "USER",
+        //         entityId: userId,
+        //         description: `User status changed from ${previousStatus} to ${status}.`,
+        //         metadata: {
+        //             previousStatus,
+        //             newStatus: status,
+        //         },
+        //     },
+        // });
+        await AuditLogService.createAuditLog(
+            {
+                actorId: admin.userId,
+                action: `USER_${status}`,
+                entity: "USER",
+                entityId: userId,
+                description: `User status changed from ${previousStatus} to ${status}.`,
+                metadata: {
+                    previousStatus,
+                    newStatus: status,
+                },
+            },
+            tx
+        );
+
+        return updatedUser;
     });
 
     return result;
@@ -1065,7 +1186,8 @@ const updateUserStatus = async (
 // update role 
 const updateUserRole = async (
     userId: string,
-    role: Role
+    role: Role,
+    admin: RequestWithUser
 ) => {
     if (!userId) {
         throw new AppError(
@@ -1112,23 +1234,47 @@ const updateUserRole = async (
         );
     }
 
-    const result = await prisma.user.update({
-        where: {
-            id: userId,
-        },
-        data: {
-            role,
-        },
-        omit: {
-            password: true,
-        },
+    const previousRole = isUserExist.role;
+
+    const result = await prisma.$transaction(async (tx) => {
+        const updatedUser = await tx.user.update({
+            where: {
+                id: userId,
+            },
+            data: {
+                role,
+            },
+            omit: {
+                password: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: admin.userId,
+                action: "USER_ROLE_UPDATED",
+                entity: "USER",
+                entityId: userId,
+                description: `User role changed from ${previousRole} to ${role}.`,
+                metadata: {
+                    previousRole,
+                    newRole: role,
+                },
+            },
+            tx
+        );
+
+        return updatedUser;
     });
 
     return result;
 };
 
 // user delete
-const deleteUser = async (userId: string) => {
+const deleteUser = async (
+    userId: string,
+    admin: RequestWithUser
+) => {
     const user = await prisma.user.findUnique({
         where: {
             id: userId,
@@ -1161,28 +1307,49 @@ const deleteUser = async (userId: string) => {
         );
     }
 
-    const result = await prisma.user.update({
-        where: {
-            id: userId,
-        },
-        data: {
-            isDeleted: true,
-            status: UserStatus.DELETED,
-            deletedAt: new Date(),
-        },
-        select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            status: true,
-            isDeleted: true,
-            deletedAt: true,
-        },
+    const result = await prisma.$transaction(async (tx) => {
+        const deletedUser = await tx.user.update({
+            where: {
+                id: userId,
+            },
+            data: {
+                isDeleted: true,
+                status: UserStatus.DELETED,
+                deletedAt: new Date(),
+            },
+            select: {
+                id: true,
+                name: true,
+                email: true,
+                role: true,
+                status: true,
+                isDeleted: true,
+                deletedAt: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: admin.userId,
+                action: "USER_DELETED",
+                entity: "USER",
+                entityId: userId,
+                description: `User ${user.name} (${user.email}) was deleted by Super Admin.`,
+                metadata: {
+                    previousStatus: user.status,
+                    previousRole: user.role,
+                    isDeleted: true,
+                },
+            },
+            tx
+        );
+
+        return deletedUser;
     });
 
     return result;
 };
+
 
 const getUserOrganizations = async (
     userId: string,
@@ -2026,7 +2193,154 @@ const getSingleRefund = async (refundId: string) => {
 
 
 
+// Get All Audit Logs
+const getAllAuditLogs = async (query:IGetAllAuditQuery)  => {
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const andConditions: Prisma.AuditLogWhereInput[] = [];
+
+    // Search
+    if (query.search) {
+        andConditions.push({
+            OR: [
+                {
+                    action: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    entity: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    description: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    actor: {
+                        is: {
+                            email: {
+                                contains: query.search,
+                                mode: "insensitive",
+                            },
+                        },
+                    },
+                },
+            ],
+        });
+    }
+
+    // Action Filter
+    if (query.action) {
+        andConditions.push({
+            action: query.action,
+        });
+    }
+
+    // Entity Filter
+    if (query.entity) {
+        andConditions.push({
+            entity: query.entity,
+        });
+    }
+
+    // Actor Filter
+    if (query.actorId) {
+        andConditions.push({
+            actorId: query.actorId,
+        });
+    }
+
+    // Date Filter
+    if (query.startDate || query.endDate) {
+        andConditions.push({
+            createdAt: {
+                ...(query.startDate && {
+                    gte: new Date(query.startDate),
+                }),
+                ...(query.endDate && {
+                    lte: new Date(query.endDate),
+                }),
+            },
+        });
+    }
+
+    const where: Prisma.AuditLogWhereInput = {
+        AND: andConditions,
+    };
+
+    const [logs, total] = await prisma.$transaction([
+        prisma.auditLog.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            include: {
+                actor: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+            },
+        }),
+        prisma.auditLog.count({ where }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPage: Math.ceil(total / limit),
+        },
+        data: logs,
+    };
+};
+
+// Get Single Audit Log
+const getAuditLogById = async (auditLogId: string) => {
+    const auditLog = await prisma.auditLog.findUnique({
+        where: {
+            id: auditLogId,
+        },
+        include: {
+            actor: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+        },
+    });
+
+    if (!auditLog) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Audit log not found."
+        );
+    }
+
+    return auditLog;
+};
+
+
+
+
 export const Super_Admin_Services = {
+    getAllAuditLogs,
+    getAuditLogById,
     getSingleRefund,
     getAllRefunds,
     getSinglePayment,

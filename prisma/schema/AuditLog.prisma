@@ -1,0 +1,26 @@
+
+model AuditLog {
+  id String @id @default(uuid())
+
+  actorId String?
+  actor   User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  action      String
+  entity      String
+  entityId    String?
+
+  description String?
+  metadata    Json?
+
+  ipAddress   String?
+  userAgent   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@index([createdAt])
+
+  @@map("audit_logs")
+}

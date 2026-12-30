@@ -49,6 +49,9 @@ model User {
   // refund
   refunds Refund[]
 
+  // audit logs
+  auditLogs AuditLog[]
+
   @@unique([email])
   @@map("users")
 }

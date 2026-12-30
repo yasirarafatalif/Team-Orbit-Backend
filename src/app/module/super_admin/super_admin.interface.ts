@@ -73,12 +73,22 @@ export interface IGetAllPaymentsQuery {
 
 
 export interface IGetAllRefundsQuery {
-    page?: string;
-    limit?: string;
-    search?: string;
-    status?: string;
-    sortBy?: string;
-    sortOrder?: string;
+  page?: string;
+  limit?: string;
+  search?: string;
+  status?: string;
+  sortBy?: string;
+  sortOrder?: string;
+};
+export interface IGetAllAuditQuery {
+  page?: string;
+  limit?: string;
+  search?: string;
+  action?: string;
+  entity?: string;
+  actorId?: string;
+  startDate?: string;
+  endDate?: string;
 };
 
 
