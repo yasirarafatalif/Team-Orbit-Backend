@@ -3,6 +3,7 @@ import { auth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validation";
 import { PaymentValidation } from "./payment.validation";
 import { PaymentController } from "./payment.controller";
+import { Role } from "../../../generated/prisma/enums";
 
 const router = Router();
 
@@ -10,14 +11,20 @@ const router = Router();
 // payment init
 router.post(
     "/:subscriptionId",
-    auth(),
+    auth(
+        Role.ORGANIZATION_OWNER
+    ),
     validateRequest(PaymentValidation.createPayment),
     PaymentController.initPayment
 );
 // Payment Details
 router.get(
     "/:paymentId",
-    auth(),
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.SUPER_ADMIN,
+        Role.ORGANIZATION_OWNER
+    ),
     validateRequest(PaymentValidation.getPaymentDetails),
     PaymentController.getPaymentDetails
 );
@@ -25,25 +32,39 @@ router.get(
 // Get Organization Payment History
 router.get(
     "/organizations/:organizationId",
-    auth(),
+    auth(
+        Role.ORGANIZATION_ADMIN,
+        Role.SUPER_ADMIN,
+        Role.ORGANIZATION_OWNER
+    ),
     validateRequest(PaymentValidation.getPaymentHistory),
     PaymentController.getPaymentHistory
 );
 
 router.post(
     "/sslcommerz/success",
-    // auth(),
+    auth(
+        Role.SUPER_ADMIN,
+        Role.ORGANIZATION_OWNER
+    ),
     PaymentController.successPayment
 );
 router.post(
     "/sslcommerz/fail",
-    // auth(),
+    auth(
+        Role.SUPER_ADMIN,
+        Role.ORGANIZATION_OWNER
+    ),
     PaymentController.failPayment
 );
 
 router.post(
     "/sslcommerz/cancel",
-    // auth(),
+    auth(
+        
+        Role.SUPER_ADMIN,
+        Role.ORGANIZATION_OWNER
+    ),
     PaymentController.cancelPayment
 );
 
@@ -52,21 +73,5 @@ router.post(
 //     PaymentController.ipnPayment
 // );
 
-
-// Request a Refund
-router.post(
-    "/:paymentId/refunds",
-    auth(),
-    // validateRequest(PaymentValidation.createRefund),
-    // PaymentController.createRefund
-);
-
-// Get Payment Refund Details
-router.get(
-    "/:paymentId/refunds",
-    auth(),
-    // validateRequest(PaymentValidation.getRefundDetails),
-    // PaymentController.getRefundDetails
-);
 
 export const PaymentRoute = router;

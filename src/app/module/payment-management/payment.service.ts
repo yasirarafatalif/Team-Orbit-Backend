@@ -21,6 +21,7 @@ import axios from "axios";
 import { addMinutes, addMonths, addYears, isAfter } from "date-fns";
 import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
 import { EmailService } from "../../utils/email.service";
+import { AuditLogService } from "../audit-log/audit-log.service";
 
 const storeId = config.ssl_store_id;
 const storePassword = config.ssl_store_password;
@@ -56,6 +57,8 @@ const initPayment = async (
             "Subscription not found"
         );
     }
+
+    const organizationId = subscription.organizationId;
 
     //  Only pending subscription
     if (subscription.status !== SubscriptionStatus.PENDING) {
@@ -107,16 +110,16 @@ const initPayment = async (
     const now = new Date();
 
     // Free plan: No payment required
-    // Free plan: No payment required
     if (
         subscription.plan.billingCycle === BillingCycle.FREE &&
         amount === 0
     ) {
         const activatedSubscription = await prisma.$transaction(async (tx) => {
+
             // Find the latest valid subscription of this organization
             const previousActiveSubscription = await tx.subscription.findFirst({
                 where: {
-                    organizationId: subscription.organizationId,
+                    organizationId,
                     status: SubscriptionStatus.ACTIVE,
                     id: {
                         not: subscriptionId,
@@ -142,7 +145,7 @@ const initPayment = async (
             const endDate = addMinutes(startDate, 5);
 
             // Activate subscription
-            return await tx.subscription.update({
+            const activatedSubscription = await tx.subscription.update({
                 where: {
                     id: subscriptionId,
                 },
@@ -155,6 +158,26 @@ const initPayment = async (
                     plan: true,
                 },
             });
+
+            // Create Audit Log
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "SUBSCRIPTION_ACTIVATED",
+                entity: "SUBSCRIPTION",
+                entityId: activatedSubscription.id,
+                description: `Free plan "${activatedSubscription.plan.name}" was activated.`,
+                metadata: {
+                    organizationId,
+                    planId: activatedSubscription.planId,
+                    planName: activatedSubscription.plan.name,
+                    billingCycle: BillingCycle.FREE,
+                    startDate: startDate.toISOString(),
+                    endDate: endDate.toISOString(),
+                    paymentRequired: false,
+                },
+            }, tx);
+
+            return activatedSubscription;
         });
 
         return {
@@ -318,22 +341,39 @@ const initPayment = async (
             throw new Error("SSLCommerz session initialization failed");
         }
 
-        await prisma.payment.update({
-            where: {
-                id: payment.id,
-            },
-            data: {
-                status: PaymentStatus.PROCESSING,
+        await prisma.$transaction(async (tx) => {
+            await tx.payment.update({
+                where: {
+                    id: payment.id,
+                },
+                data: {
+                    status: PaymentStatus.PROCESSING,
 
-                logs: {
-                    create: {
-                        event: "PAYMENT_INITIALIZED",
-                        message: "SSLCommerz session initialized successfully",
+                    logs: {
+                        create: {
+                            event: "PAYMENT_INITIALIZED",
+                            message: "SSLCommerz session initialized successfully",
+                        },
                     },
                 },
-            },
-        });
+            });
 
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "PAYMENT_INITIALIZED",
+                entity: "PAYMENT",
+                entityId: payment.id,
+                description: `SSLCommerz payment session initialized for ${transactionId}.`,
+                metadata: {
+                    transactionId,
+                    subscriptionId,
+                    organizationId: subscription.organizationId,
+                    amount: amount.toString(),
+                    currency: subscription.plan.currency,
+                    newStatus: PaymentStatus.PROCESSING,
+                },
+            }, tx);
+        });
         return {
             paymentId: payment.id,
             transactionId,
@@ -341,21 +381,40 @@ const initPayment = async (
         };
 
     } catch (error) {
-        await prisma.payment.update({
-            where: {
-                id: payment.id,
-            },
-            data: {
-                status: PaymentStatus.FAILED,
-                failedAt: new Date(),
+        await prisma.$transaction(async (tx) => {
+            await tx.payment.update({
+                where: {
+                    id: payment.id,
+                },
+                data: {
+                    status: PaymentStatus.FAILED,
+                    failedAt: new Date(),
 
-                logs: {
-                    create: {
-                        event: "PAYMENT_INITIALIZATION_FAILED",
-                        message: "SSLCommerz payment initialization failed",
+                    logs: {
+                        create: {
+                            event: "PAYMENT_INITIALIZATION_FAILED",
+                            message: "SSLCommerz payment initialization failed",
+                        },
                     },
                 },
-            },
+            });
+
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "PAYMENT_INITIALIZATION_FAILED",
+                entity: "PAYMENT",
+                entityId: payment.id,
+                description: `SSLCommerz payment initialization failed for ${transactionId}.`,
+                metadata: {
+                    transactionId,
+                    subscriptionId,
+                    organizationId: subscription.organizationId,
+                    amount: amount.toString(),
+                    currency: subscription.plan.currency,
+                    previousStatus: PaymentStatus.PENDING,
+                    newStatus: PaymentStatus.FAILED,
+                },
+            }, tx);
         });
 
         throw new AppError(
@@ -467,7 +526,7 @@ const successPayment = async (
 
         const now = new Date();
 
-        // Find the latest valid subscription of this organization
+        // Find the latest valid subscription
         const activeSubscription = await tx.subscription.findFirst({
             where: {
                 organizationId: payment.subscription.organizationId,
@@ -484,14 +543,12 @@ const successPayment = async (
             },
         });
 
-        // Calculate new subscription start date
         const startDate =
             activeSubscription?.endDate &&
                 isAfter(activeSubscription.endDate, now)
                 ? activeSubscription.endDate
                 : now;
 
-        // Calculate subscription duration
         let endDate: Date;
 
         switch (payment.subscription.plan.billingCycle) {
@@ -504,7 +561,6 @@ const successPayment = async (
                 break;
 
             case BillingCycle.FREE:
-                // endDate = addMonths(startDate, 1);
                 endDate = addMinutes(startDate, 5);
                 break;
 
@@ -516,7 +572,7 @@ const successPayment = async (
         }
 
         // Update payment
-        await tx.payment.update({
+        const updatedPayment = await tx.payment.update({
             where: {
                 id: currentPayment.id,
             },
@@ -535,8 +591,8 @@ const successPayment = async (
             },
         });
 
-        // Activate subscription with correct billing period
-        await tx.subscription.update({
+        // Activate subscription
+        const updatedSubscription = await tx.subscription.update({
             where: {
                 id: payment.subscriptionId,
             },
@@ -556,6 +612,46 @@ const successPayment = async (
                 currency: currentPayment.currency,
             },
         });
+
+        // Payment Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: payment.paidById,
+            action: "PAYMENT_SUCCESS",
+            entity: "PAYMENT",
+            entityId: updatedPayment.id,
+            description: `Payment ${updatedPayment.transactionId} was successfully verified.`,
+            metadata: {
+                transactionId: updatedPayment.transactionId,
+                gatewayTransactionId: verifyData.bank_tran_id,
+                amount: updatedPayment.amount.toString(),
+                currency: updatedPayment.currency,
+                previousStatus: currentPayment.status,
+                newStatus: PaymentStatus.SUCCESS,
+                subscriptionId: updatedSubscription.id,
+                planName: payment.subscription.plan.name,
+                invoiceId: invoice.id,
+                invoiceNumber: invoice.invoiceNumber,
+            },
+        }, tx);
+
+        // Subscription Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: payment.paidById,
+            action: "SUBSCRIPTION_ACTIVATED",
+            entity: "SUBSCRIPTION",
+            entityId: updatedSubscription.id,
+            description: `Subscription for plan "${payment.subscription.plan.name}" was activated.`,
+            metadata: {
+                organizationId: updatedSubscription.organizationId,
+                planId: updatedSubscription.planId,
+                planName: payment.subscription.plan.name,
+                previousStatus: SubscriptionStatus.PENDING,
+                newStatus: SubscriptionStatus.ACTIVE,
+                startDate: startDate.toISOString(),
+                endDate: endDate.toISOString(),
+                paymentId: updatedPayment.id,
+            },
+        }, tx);
 
         return {
             alreadyProcessed: false,
@@ -652,28 +748,50 @@ const failPayment = async (payload: any) => {
         };
     }
 
-    await prisma.payment.update({
-        where: {
-            id: payment.id,
-        },
-        data: {
-            status: PaymentStatus.FAILED,
-            failedAt: new Date(),
+    const failedAt = new Date();
 
-            logs: {
-                create: {
-                    event: "PAYMENT_FAILED",
-                    message: "SSLCommerz payment failed",
-                    metadata: payload,
+    await prisma.$transaction(async (tx) => {
+        await tx.payment.update({
+            where: {
+                id: payment.id,
+            },
+            data: {
+                status: PaymentStatus.FAILED,
+                failedAt,
+
+                logs: {
+                    create: {
+                        event: "PAYMENT_FAILED",
+                        message: "SSLCommerz payment failed",
+                        metadata: payload,
+                    },
                 },
             },
-        },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: payment.paidById,
+            action: "PAYMENT_FAILED",
+            entity: "PAYMENT",
+            entityId: payment.id,
+            description: `Payment ${payment.transactionId} failed.`,
+            metadata: {
+                transactionId: payment.transactionId,
+                amount: payment.amount.toString(),
+                currency: payment.currency,
+                previousStatus: payment.status,
+                newStatus: PaymentStatus.FAILED,
+                subscriptionId: payment.subscriptionId,
+                planName: payment.subscription.plan.name,
+                failedAt: failedAt.toISOString(),
+            },
+        }, tx);
     });
+
     // Send payment failed email
     try {
         await EmailService.sendEmail({
-            // to: payment.paidBy.email,
-            to: "yasirarafatalif1@gmail.com",
+            to: payment.paidBy.email,
             subject: "Payment Failed | TeamOrbit",
             templateName: "payment-status",
             templateData: {
@@ -695,7 +813,6 @@ const failPayment = async (payload: any) => {
     } catch (error) {
         console.error("Payment failed email error:", error);
     }
-
 
     return {
         success: true,
@@ -751,27 +868,45 @@ const cancelPayment = async (payload: any) => {
         };
     }
 
-    await prisma.payment.update({
-        where: {
-            id: payment.id,
-        },
-        data: {
-            status: PaymentStatus.CANCELLED,
-
-            logs: {
-                create: {
-                    event: "PAYMENT_CANCELLED",
-                    message: "Customer cancelled the payment",
-                    metadata: payload,
+    await prisma.$transaction(async (tx) => {
+        await tx.payment.update({
+            where: {
+                id: payment.id,
+            },
+            data: {
+                status: PaymentStatus.CANCELLED,
+                logs: {
+                    create: {
+                        event: "PAYMENT_CANCELLED",
+                        message: "Customer cancelled the payment",
+                        metadata: payload,
+                    },
                 },
             },
-        },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: payment.paidById,
+            action: "PAYMENT_CANCELLED",
+            entity: "PAYMENT",
+            entityId: payment.id,
+            description: `Payment ${payment.transactionId} was cancelled by the customer.`,
+            metadata: {
+                transactionId: payment.transactionId,
+                amount: payment.amount.toString(),
+                currency: payment.currency,
+                previousStatus: payment.status,
+                newStatus: PaymentStatus.CANCELLED,
+                subscriptionId: payment.subscriptionId,
+                planName: payment.subscription.plan.name,
+            },
+        }, tx);
     });
+
     // Send payment cancelled email
     try {
         await EmailService.sendEmail({
-            // to: payment.paidBy.email,
-            to: "yasirarafatalif1@gmail.com",
+            to: payment.paidBy.email,
             subject: "Payment Cancelled | TeamOrbit",
             templateName: "payment-status",
             templateData: {
@@ -793,7 +928,6 @@ const cancelPayment = async (payload: any) => {
     } catch (error) {
         console.error("Payment cancelled email error:", error);
     }
-
 
     return {
         success: true,

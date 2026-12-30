@@ -49,7 +49,8 @@ const getSinglePlan = catchAsync(async (req: Request, res: Response) => {
 const updatePlan = catchAsync(async (req: Request, res: Response) => {
     const result = await PlanService.updatePlan(
         req.params.planId as string,
-        req.body as IUpdatePlan
+        req.body as IUpdatePlan,
+        req?.user as RequestWithUser
     );
 
     sendResponse(res, {
@@ -62,7 +63,8 @@ const updatePlan = catchAsync(async (req: Request, res: Response) => {
 
 const deletePlan = catchAsync(async (req: Request, res: Response) => {
     const result = await PlanService.deletePlan(
-        req.params.planId as string
+        req.params.planId as string,
+        req?.user as RequestWithUser
     );
 
     sendResponse(res, {
