@@ -18,6 +18,7 @@ import config from "../../config";
 import { ICreateRefundPayload } from "./refund.interface";
 import SSLCommerzPayment from "sslcommerz-lts";
 import { differenceInHours } from "date-fns";
+import { EmailService } from "../../utils/email.service";
 
 
 const storeId = config.ssl_store_id;
@@ -42,6 +43,15 @@ const createRefund = async (
         storePassword,
         isLive
     );
+    const refundUser = await prisma.user.findUnique({
+        where: {
+            id: user.userId,
+        },
+        select: {
+            name: true,
+            email: true,
+        },
+    });
 
     // Find payment
     const payment = await prisma.payment.findUnique({
@@ -271,6 +281,21 @@ const createRefund = async (
             },
         });
 
+        await EmailService.sendEmail({
+            // to: payment.paidBy.email,
+            to: "yasirarafatalif1@gmail.com",
+            subject: "Your TeamOrbit Refund Request Has Been Submitted",
+            templateName: "refund-initiated",
+            templateData: {
+                name: refundUser?.name || "there",
+                amount: refund.amount.toString(),
+                refundReference: refund.gatewayRefundId,
+                dashboardUrl: config.frontend_url,
+                year: new Date().getFullYear(),
+            },
+        });
+
+
         return {
             message: "Refund request initiated successfully",
             data: updatedRefund,
@@ -381,7 +406,7 @@ const checkRefundStatus = async (
     user: RequestWithUser,
 ) => {
     const refund = await getRefundDetails(refundId, user);
-     console.log("2. Refund details:", refund);
+    console.log("2. Refund details:", refund);
 
     if (!refund.gatewayRefundId) {
         throw new AppError(

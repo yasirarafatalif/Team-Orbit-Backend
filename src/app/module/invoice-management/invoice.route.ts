@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import { auth } from "../../middleware/checkAuth";
 import { validateRequest } from "../../middleware/validation";
@@ -6,7 +7,7 @@ import { InvoiceController } from "./invoice.controller";
 
 const router = Router();
 
-// Organization Invoice History
+// Get Organization Invoices
 router.get(
     "/organizations/:organizationId/invoices",
     auth(),
@@ -14,7 +15,7 @@ router.get(
     InvoiceController.getOrganizationInvoices
 );
 
-// My Invoices
+// Get My Invoices
 router.get(
     "/my-invoices",
     auth(),
@@ -22,7 +23,7 @@ router.get(
     InvoiceController.getMyInvoices
 );
 
-// Invoice Details
+// Get Invoice Details
 router.get(
     "/:invoiceId",
     auth(),
@@ -30,7 +31,7 @@ router.get(
     InvoiceController.getInvoiceDetails
 );
 
-// Download Invoice PDF
+// Download Invoice
 router.get(
     "/:invoiceId/download",
     auth(),

@@ -1,19 +1,205 @@
 
-<h2>Congratulations, <%= name %>!</h2>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Organization Approved | TeamOrbit</title>
+</head>
 
-<p>
-  Your organization request for
-  <strong><%= organizationName %></strong>
-  has been approved.
-</p>
+<body style="
+    margin: 0;
+    padding: 40px 15px;
+    background-color: #f1f5f9;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #334155;
+">
 
-<p>
-  You are now the owner of this organization
-  on TeamOrbit.
-</p>
+    <div style="
+        max-width: 560px;
+        margin: 0 auto;
+        background-color: #ffffff;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 15px rgba(15, 23, 42, 0.05);
+    ">
 
-<a href="<%= loginUrl %>">Go to TeamOrbit</a>
+        <!-- Header -->
+        <div style="
+            padding: 30px 20px;
+            text-align: center;
+            background-color: #4f46e5;
+        ">
+            <h1 style="
+                margin: 0;
+                color: #ffffff;
+                font-size: 28px;
+                font-weight: 700;
+                letter-spacing: -0.5px;
+            ">
+                TeamOrbit
+            </h1>
 
-<p>Best regards,<br />TeamOrbit Team</p>
-<p>&copy; <%= year %> TeamOrbit. All rights reserved.</p>
-  
+            <p style="
+                margin: 8px 0 0;
+                color: #e0e7ff;
+                font-size: 14px;
+            ">
+                Work better. Grow together.
+            </p>
+        </div>
+
+        <!-- Main Content -->
+        <div style="padding: 35px 30px;">
+
+            <h2 style="
+                margin: 0 0 18px;
+                color: #0f172a;
+                font-size: 23px;
+            ">
+                Congratulations, <%= name %>!
+            </h2>
+
+            <p style="
+                margin: 0 0 16px;
+                color: #475569;
+                font-size: 15px;
+                line-height: 1.8;
+            ">
+                Great news! Your organization request for
+                <strong style="color: #0f172a;"><%= organizationName %></strong>
+                has been successfully reviewed and approved.
+            </p>
+
+            <!-- Approval Notice -->
+            <div style="
+                margin: 25px 0;
+                padding: 18px;
+                background-color: #ecfdf5;
+                border: 1px solid #a7f3d0;
+                border-radius: 8px;
+            ">
+                <p style="
+                    margin: 0 0 6px;
+                    color: #047857;
+                    font-size: 16px;
+                    font-weight: 700;
+                ">
+                    Organization Approved!
+                </p>
+
+                <p style="
+                    margin: 0;
+                    color: #065f46;
+                    font-size: 14px;
+                    line-height: 1.7;
+                ">
+                    You are now the official owner of
+                    <strong><%= organizationName %></strong>
+                    on TeamOrbit.
+                </p>
+            </div>
+
+            <h3 style="
+                margin: 28px 0 12px;
+                color: #0f172a;
+                font-size: 17px;
+            ">
+                What's Next?
+            </h3>
+
+            <p style="
+                margin: 0;
+                color: #475569;
+                font-size: 14px;
+                line-height: 1.8;
+            ">
+                Your organization workspace is ready!
+                You can now start building your team, inviting members,
+                organizing projects, and managing your work
+                from one place.
+            </p>
+
+            <!-- CTA Button -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 30px auto;">
+                <tr>
+                    <td align="center" bgcolor="#4f46e5" style="border-radius: 7px;">
+                        <a
+                            href="<%= loginUrl %>"
+                            target="_blank"
+                            style="
+                                display: inline-block;
+                                padding: 14px 30px;
+                                color: #ffffff;
+                                text-decoration: none;
+                                font-size: 14px;
+                                font-weight: 700;
+                            "
+                        >
+                            Go to TeamOrbit
+                        </a>
+                    </td>
+                </tr>
+            </table>
+
+            <p style="
+                margin: 0;
+                color: #475569;
+                font-size: 14px;
+                line-height: 1.8;
+            ">
+                Thank you for choosing TeamOrbit.
+                We're excited to support your organization's growth
+                and be part of your journey!
+            </p>
+
+            <p style="
+                margin: 28px 0 0;
+                color: #475569;
+                font-size: 14px;
+                line-height: 1.8;
+            ">
+                Best regards,<br />
+                <strong style="color: #0f172a;">
+                    TeamOrbit Team
+                </strong>
+            </p>
+
+        </div>
+
+        <!-- Footer -->
+        <div style="
+            padding: 24px 20px;
+            text-align: center;
+            background-color: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        ">
+            <p style="
+                margin: 0 0 8px;
+                color: #64748b;
+                font-size: 13px;
+            ">
+                Project Management Made Simple.
+            </p>
+
+            <p style="
+                margin: 0;
+                color: #94a3b8;
+                font-size: 12px;
+            ">
+                &copy; <%= year %> TeamOrbit. All rights reserved.
+            </p>
+
+            <p style="
+                margin: 10px 0 0;
+                color: #94a3b8;
+                font-size: 11px;
+            ">
+                This is an automated notification. Please do not reply directly.
+            </p>
+        </div>
+
+    </div>
+
+</body>
+</html>

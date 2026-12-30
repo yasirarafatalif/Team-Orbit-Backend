@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Refund Request Submitted | TeamOrbit</title>
+  </head>
+
+  <body
+    style="
+      margin: 0;
+      padding: 0;
+      background-color: #f1f5f9;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #334155;
+    "
+  >
+    <table
+      role="presentation"
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      border="0"
+      style="background-color: #f1f5f9; padding: 35px 15px"
+    >
+      <tr>
+        <td align="center">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            style="
+              max-width: 600px;
+              background-color: #ffffff;
+              border-radius: 12px;
+              overflow: hidden;
+            "
+          >
+            <!-- Header -->
+            <tr>
+              <td
+                align="center"
+                style="background-color: #4f46e5; padding: 30px 20px"
+              >
+                <h1
+                  style="
+                    margin: 0;
+                    color: #ffffff;
+                    font-size: 28px;
+                    font-weight: 700;
+                    letter-spacing: -0.5px;
+                  "
+                >
+                  TeamOrbit
+                </h1>
+                <p style="margin: 8px 0 0; color: #e0e7ff; font-size: 14px">
+                  Work better. Grow together.
+                </p>
+              </td>
+            </tr>
+
+            <!-- Main Content -->
+            <tr>
+              <td style="padding: 35px 30px 20px">
+                <h2 style="margin: 0 0 18px; color: #0f172a; font-size: 23px">
+                  Hello, <%= name %>!
+                </h2>
+
+                <p
+                  style="
+                    margin: 0 0 16px;
+                    font-size: 15px;
+                    line-height: 1.8;
+                    color: #475569;
+                  "
+                >
+                  We've successfully received your refund request for your
+                  TeamOrbit subscription. Your request has been submitted to
+                  <strong>SSLCommerz</strong> and is currently being processed.
+                </p>
+
+                <!-- Success Notice -->
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="
+                    margin: 25px 0;
+                    background-color: #ecfdf5;
+                    border: 1px solid #a7f3d0;
+                    border-radius: 8px;
+                  "
+                >
+                  <tr>
+                    <td style="padding: 16px 18px">
+                      <p
+                        style="
+                          margin: 0 0 5px;
+                          color: #047857;
+                          font-size: 15px;
+                          font-weight: 700;
+                        "
+                      >
+                        Refund Request Submitted
+                      </p>
+                      <p
+                        style="
+                          margin: 0;
+                          color: #065f46;
+                          font-size: 13px;
+                          line-height: 1.6;
+                        "
+                      >
+                        Your refund request has been successfully initiated. We
+                        will keep you updated on its progress.
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Refund Details -->
+                <h3
+                  style="margin: 28px 0 14px; color: #0f172a; font-size: 18px"
+                >
+                  Refund Details
+                </h3>
+
+                <table
+                  role="presentation"
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  style="
+                    background-color: #f8fafc;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 8px;
+                  "
+                >
+                  <tr>
+                    <td
+                      style="
+                        padding: 15px 18px;
+                        color: #64748b;
+                        font-size: 14px;
+                      "
+                    >
+                      Refund Amount
+                    </td>
+                    <td
+                      align="right"
+                      style="
+                        padding: 15px 18px;
+                        color: #0f172a;
+                        font-size: 16px;
+                        font-weight: 700;
+                      "
+                    >
+                      BDT <%= amount %>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td colspan="2" style="padding: 0 18px">
+                      <div style="border-top: 1px solid #e2e8f0"></div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td
+                      style="
+                        padding: 15px 18px;
+                        color: #64748b;
+                        font-size: 14px;
+                      "
+                    >
+                      Refund Reference
+                    </td>
+                    <td
+                      align="right"
+                      style="
+                        padding: 15px 18px;
+                        color: #334155;
+                        font-size: 12px;
+                        word-break: break-all;
+                      "
+                    >
+                      <%= refundReference %>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td colspan="2" style="padding: 0 18px">
+                      <div style="border-top: 1px solid #e2e8f0"></div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td
+                      style="
+                        padding: 15px 18px;
+                        color: #64748b;
+                        font-size: 14px;
+                      "
+                    >
+                      Payment Gateway
+                    </td>
+                    <td
+                      align="right"
+                      style="
+                        padding: 15px 18px;
+                        color: #334155;
+                        font-size: 14px;
+                        font-weight: 600;
+                      "
+                    >
+                      SSLCommerz
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td colspan="2" style="padding: 0 18px">
+                      <div style="border-top: 1px solid #e2e8f0"></div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td
+                      style="
+                        padding: 15px 18px;
+                        color: #64748b;
+                        font-size: 14px;
+                      "
+                    >
+                      Current Status
+                    </td>
+                    <td align="right" style="padding: 15px 18px">
+                      <span
+                        style="
+                          display: inline-block;
+                          padding: 5px 12px;
+                          background-color: #fef3c7;
+                          color: #92400e;
+                          border-radius: 20px;
+                          font-size: 12px;
+                          font-weight: 700;
+                        "
+                      >
+                        Processing
+                      </span>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- What's Next -->
+                <h3
+                  style="margin: 30px 0 12px; color: #0f172a; font-size: 18px"
+                >
+                  What's Next?
+                </h3>
+
+                <p
+                  style="
+                    margin: 0 0 14px;
+                    color: #475569;
+                    font-size: 14px;
+                    line-height: 1.8;
+                  "
+                >
+                  SSLCommerz and your bank will process the refund. The time
+                  required for the amount to appear in your account may vary
+                  depending on your bank and payment provider.
+                </p>
+
+                <p
+                  style="
+                    margin: 0;
+                    color: #475569;
+                    font-size: 14px;
+                    line-height: 1.8;
+                  "
+                >
+                  We'll notify you when your refund status is updated. No
+                  further action is required from your side at this moment.
+                </p>
+
+                <!-- Dashboard Button -->
+                <table
+                  role="presentation"
+                  cellpadding="0"
+                  cellspacing="0"
+                  border="0"
+                  align="center"
+                  style="margin: 30px auto"
+                >
+                  <tr>
+                    <td
+                      align="center"
+                      bgcolor="#4f46e5"
+                      style="border-radius: 7px"
+                    >
+                      <a
+                        href="<%= dashboardUrl %>"
+                        target="_blank"
+                        style="
+                          display: inline-block;
+                          padding: 14px 30px;
+                          color: #ffffff;
+                          text-decoration: none;
+                          font-size: 14px;
+                          font-weight: 700;
+                        "
+                      >
+                        Visit TeamOrbit
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <p
+                  style="
+                    margin: 0 0 18px;
+                    color: #475569;
+                    font-size: 14px;
+                    line-height: 1.8;
+                  "
+                >
+                  If you have any questions or need assistance, please feel free
+                  to contact our support team.
+                </p>
+
+                <p
+                  style="
+                    margin: 25px 0 0;
+                    color: #475569;
+                    font-size: 14px;
+                    line-height: 1.8;
+                  "
+                >
+                  Thank you for being part of TeamOrbit. We truly appreciate
+                  your trust in us.
+                </p>
+
+                <p
+                  style="
+                    margin: 22px 0 0;
+                    color: #475569;
+                    font-size: 14px;
+                    line-height: 1.8;
+                  "
+                >
+                  Best regards,<br />
+                  <strong style="color: #0f172a">TeamOrbit Team</strong>
+                </p>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td
+                align="center"
+                style="
+                  padding: 24px 20px;
+                  background-color: #f8fafc;
+                  border-top: 1px solid #e2e8f0;
+                "
+              >
+                <p style="margin: 0 0 8px; color: #64748b; font-size: 13px">
+                  Building better teamwork, one workspace at a time.
+                </p>
+
+                <p
+                  style="
+                    margin: 0;
+                    color: #94a3b8;
+                    font-size: 12px;
+                    line-height: 1.6;
+                  "
+                >
+                  &copy; <%= year %> TeamOrbit. All rights reserved.
+                </p>
+
+                <p style="margin: 8px 0 0; color: #94a3b8; font-size: 11px">
+                  This is an automated notification. Please do not reply
+                  directly to this email.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

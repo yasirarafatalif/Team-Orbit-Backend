@@ -20,6 +20,7 @@ import { IPaymentHistoryQuery, ISSLCOMMERZSuccessPayload } from "./payment.inter
 import axios from "axios";
 import { addMinutes, addMonths, addYears, isAfter } from "date-fns";
 import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
+import { EmailService } from "../../utils/email.service";
 
 const storeId = config.ssl_store_id;
 const storePassword = config.ssl_store_password;
@@ -412,6 +413,7 @@ const successPayment = async (
             transactionId: tran_id,
         },
         include: {
+            paidBy: true,
             subscription: {
                 include: {
                     plan: true,
@@ -449,6 +451,7 @@ const successPayment = async (
             return {
                 alreadyProcessed: true,
                 paymentId: currentPayment.id,
+                invoiceNumber: null,
             };
         }
 
@@ -559,10 +562,38 @@ const successPayment = async (
             paymentId: currentPayment.id,
             subscriptionId: payment.subscriptionId,
             invoiceId: invoice.id,
+            invoiceNumber: invoice.invoiceNumber,
             startDate,
             endDate,
         };
     });
+    // Send payment confirmation email
+    if (!result.alreadyProcessed) {
+        try {
+            await EmailService.sendEmail({
+                to: payment.paidBy.email,
+                subject: "Payment Successful | TeamOrbit",
+                templateName: "payment-status",
+                templateData: {
+                    name: payment.paidBy.name,
+                    amount: payment.amount.toString(),
+                    currency: payment.currency,
+                    transactionId: payment.transactionId,
+                    planName: payment.subscription.plan.name,
+                    invoiceNumber: result.invoiceNumber,
+                    status: "SUCCESS",
+                    statusTitle: "Payment Confirmed!",
+                    message: "Your payment has been successfully verified by SSLCommerz.",
+                    statusDescription: "Your subscription is now active on TeamOrbit.",
+                    actionText: "Go to TeamOrbit",
+                    actionUrl: config.frontend_url,
+                    year: new Date().getFullYear(),
+                },
+            });
+        } catch (error) {
+            console.error("Payment confirmation email failed:", error);
+        }
+    }
 
     return {
         success: true,
@@ -586,6 +617,14 @@ const failPayment = async (payload: any) => {
     const payment = await prisma.payment.findUnique({
         where: {
             transactionId: tran_id,
+        },
+        include: {
+            paidBy: true,
+            subscription: {
+                include: {
+                    plan: true,
+                },
+            },
         },
     });
 
@@ -630,6 +669,33 @@ const failPayment = async (payload: any) => {
             },
         },
     });
+    // Send payment failed email
+    try {
+        await EmailService.sendEmail({
+            // to: payment.paidBy.email,
+            to: "yasirarafatalif1@gmail.com",
+            subject: "Payment Failed | TeamOrbit",
+            templateName: "payment-status",
+            templateData: {
+                name: payment.paidBy.name,
+                amount: payment.amount.toString(),
+                currency: payment.currency,
+                transactionId: payment.transactionId,
+                planName: payment.subscription.plan.name,
+                status: "FAILED",
+                statusTitle: "Payment Failed!",
+                message: "Unfortunately, your payment could not be completed.",
+                statusDescription:
+                    "Please try again or contact our support team if the amount was deducted from your account.",
+                actionText: "Go to TeamOrbit",
+                actionUrl: config.frontend_url,
+                year: new Date().getFullYear(),
+            },
+        });
+    } catch (error) {
+        console.error("Payment failed email error:", error);
+    }
+
 
     return {
         success: true,
@@ -650,6 +716,14 @@ const cancelPayment = async (payload: any) => {
     const payment = await prisma.payment.findUnique({
         where: {
             transactionId: tran_id,
+        },
+        include: {
+            paidBy: true,
+            subscription: {
+                include: {
+                    plan: true,
+                },
+            },
         },
     });
 
@@ -693,6 +767,33 @@ const cancelPayment = async (payload: any) => {
             },
         },
     });
+    // Send payment cancelled email
+    try {
+        await EmailService.sendEmail({
+            // to: payment.paidBy.email,
+            to: "yasirarafatalif1@gmail.com",
+            subject: "Payment Cancelled | TeamOrbit",
+            templateName: "payment-status",
+            templateData: {
+                name: payment.paidBy.name,
+                amount: payment.amount.toString(),
+                currency: payment.currency,
+                transactionId: payment.transactionId,
+                planName: payment.subscription.plan.name,
+                status: "CANCELLED",
+                statusTitle: "Payment Cancelled!",
+                message: "You cancelled the payment process.",
+                statusDescription:
+                    "No successful payment was recorded for this transaction. You can try again whenever you're ready.",
+                actionText: "Go to TeamOrbit",
+                actionUrl: config.frontend_url,
+                year: new Date().getFullYear(),
+            },
+        });
+    } catch (error) {
+        console.error("Payment cancelled email error:", error);
+    }
+
 
     return {
         success: true,

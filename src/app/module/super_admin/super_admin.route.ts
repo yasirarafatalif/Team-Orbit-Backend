@@ -1,3 +1,4 @@
+
 import { Router } from "express";
 import { auth } from "../../middleware/checkAuth";
 import { Role } from "../../../generated/prisma/enums";
@@ -7,6 +8,7 @@ import { Super_Admin_Controller } from "./super_admin.controller";
 
 const router = Router();
 
+// Get All Organizations
 router.get(
     "/organizations",
     auth(Role.SUPER_ADMIN),
@@ -14,17 +16,15 @@ router.get(
     Super_Admin_Controller.getAllOrganizations
 );
 
-// Get all organization requests
+// Get All Organization Requests
 router.get(
     "/organization-requests",
     auth(Role.SUPER_ADMIN),
-    validateRequest(
-        SuperAdminValidation.getAllOrganizationRequestsSchema
-    ),
+    validateRequest(SuperAdminValidation.getAllOrganizationRequestsSchema),
     Super_Admin_Controller.getAllOrganizationRequests
 );
 
-// Get organization details
+// Get Organization Details
 router.get(
     "/organizations/:organizationId",
     auth(Role.SUPER_ADMIN),
@@ -32,7 +32,7 @@ router.get(
     Super_Admin_Controller.getSingleOrganization
 );
 
-// Update organization status
+// Update Organization Status
 router.patch(
     "/organizations/:organizationId/status",
     auth(Role.SUPER_ADMIN),
@@ -40,7 +40,7 @@ router.patch(
     Super_Admin_Controller.updateOrganizationStatus
 );
 
-// Delete organization
+// Delete Organization
 router.delete(
     "/organizations/:organizationId",
     auth(Role.SUPER_ADMIN),
@@ -48,8 +48,7 @@ router.delete(
     Super_Admin_Controller.deleteOrganization
 );
 
-
-// Get organization members
+// Get Organization Members
 router.get(
     "/organizations/:organizationId/members",
     auth(Role.SUPER_ADMIN),
@@ -57,16 +56,12 @@ router.get(
     Super_Admin_Controller.getOrganizationMembers
 );
 
-
-// Review organization request (Approve / Reject)
+// Review Organization Request
 router.patch(
-    "/organization-requests/review/:requestId",
+    "/organization-requests/:requestId/review",
     auth(Role.SUPER_ADMIN),
-    validateRequest(
-        SuperAdminValidation.reviewOrganizationRequestSchema
-    ),
+    validateRequest(SuperAdminValidation.reviewOrganizationRequestSchema),
     Super_Admin_Controller.reviewOrganizationRequest
 );
-
 
 export const SuperAdminRoutes = router;
