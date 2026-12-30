@@ -1,5 +1,5 @@
 import z from "zod";
-import { OrganizationRequestStatus, OrganizationStatus, Role } from "../../../generated/prisma/enums";
+import { OrganizationRequestStatus, OrganizationStatus, PaymentStatus, Role, SubscriptionStatus } from "../../../generated/prisma/enums";
 
 
 const reviewOrganizationRequestSchema = z.object({
@@ -155,10 +155,69 @@ const getUserSubscriptionsSchema = z.object({
     }),
 });
 
+const getAllSubscriptionsSchema = z.object({
+    query: z.object({
+        page: z.string().optional().default("1"),
+        limit: z.string().optional().default("10"),
+        search: z.string().optional(),
+        status: z.enum([
+            SubscriptionStatus.ACTIVE,
+            SubscriptionStatus.EXPIRED,
+            SubscriptionStatus.CANCELLED,
+            SubscriptionStatus.PENDING,
+            SubscriptionStatus.PAST_DUE,
+        ]).optional(),
+        sortBy: z.enum([
+            "createdAt",
+            "startDate",
+            "endDate",
+            "status",
+        ]).optional().default("createdAt"),
+        sortOrder: z.enum(["asc", "desc"]).optional().default("desc"),
+    }),
+});
+
+
+const getSingleSubscriptionSchema = z.object({
+    params: z.object({
+        subscriptionId: z.string().uuid("Invalid subscription ID"),
+    }),
+});
+
+
+const getAllPaymentsSchema = z.object({
+    query: z.object({
+        page: z.string().default("1"),
+        limit: z.string().default("10"),
+        search: z.string().optional(),
+
+        status: z.nativeEnum(PaymentStatus).optional(),
+
+        sortBy: z.enum([
+            "createdAt",
+            "paidAt",
+            "failedAt",
+            "amount",
+        ]).default("createdAt"),
+
+        sortOrder: z.enum(["asc", "desc"]).default("desc"),
+    }),
+});
+
+
+const getSinglePaymentSchema = z.object({
+    params: z.object({
+        paymentId: z.string().uuid("Invalid payment ID"),
+    }),
+});
 
 
 
 export const SuperAdminValidation = {
+    getSinglePaymentSchema,
+    getAllPaymentsSchema,
+    getSingleSubscriptionSchema,
+    getAllSubscriptionsSchema,
     getUserPaymentsSchema,
     getUserSubscriptionsSchema,
     getUserOrganizationsSchema,

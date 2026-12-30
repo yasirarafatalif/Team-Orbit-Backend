@@ -50,3 +50,26 @@ export interface IGetUserSubscriptionsQuery {
   limit?: string;
 };
 
+
+export interface IGetAllSubscriptionsQuery {
+  page?: string;
+  limit?: string;
+  search?: string;
+  status?: string;
+  sortBy?: string;
+  sortOrder?: string;
+};
+
+
+export interface IGetAllPaymentsQuery {
+  page?: string;
+  limit?: string;
+  search?: string;
+  status?: string;
+  sortBy?: string;
+  sortOrder?: string;
+};
+
+
+
+

@@ -1,12 +1,18 @@
 
 import { Router } from "express";
+
 import { auth } from "../../middleware/checkAuth";
-import { Role } from "../../../generated/prisma/enums";
 import { validateRequest } from "../../middleware/validation";
+
+import { Role } from "../../../generated/prisma/enums";
+
 import { SuperAdminValidation } from "./super_admin.validation";
 import { Super_Admin_Controller } from "./super_admin.controller";
 
 const router = Router();
+
+
+// Organization Management
 
 // Get All Organizations
 router.get(
@@ -65,20 +71,27 @@ router.patch(
 );
 
 
+// Dashboard
+
+
+// Get Dashboard Overview
 router.get(
     "/dashboard/overview",
     auth(Role.SUPER_ADMIN),
     Super_Admin_Controller.getDashboardOverview
 );
 
-//User Management
+
+// User Management
+
+// Get All Users
 router.get(
     "/users",
     auth(Role.SUPER_ADMIN),
     Super_Admin_Controller.getAllUsers
 );
 
-
+// Get User Details
 router.get(
     "/users/:userId",
     auth(Role.SUPER_ADMIN),
@@ -86,7 +99,7 @@ router.get(
     Super_Admin_Controller.getSingleUser
 );
 
-
+// Update User Status
 router.patch(
     "/users/:userId/status",
     auth(Role.SUPER_ADMIN),
@@ -94,7 +107,7 @@ router.patch(
     Super_Admin_Controller.updateUserStatus
 );
 
-
+// Update User Role
 router.patch(
     "/users/:userId/role",
     auth(Role.SUPER_ADMIN),
@@ -102,7 +115,7 @@ router.patch(
     Super_Admin_Controller.updateUserRole
 );
 
-
+// Soft Delete User
 router.delete(
     "/users/:userId",
     auth(Role.SUPER_ADMIN),
@@ -110,7 +123,7 @@ router.delete(
     Super_Admin_Controller.deleteUser
 );
 
-
+// Get User Organizations
 router.get(
     "/users/:userId/organizations",
     auth(Role.SUPER_ADMIN),
@@ -118,8 +131,7 @@ router.get(
     Super_Admin_Controller.getUserOrganizations
 );
 
-
-
+// Get User Payment History
 router.get(
     "/users/:userId/payments",
     auth(Role.SUPER_ADMIN),
@@ -127,13 +139,50 @@ router.get(
     Super_Admin_Controller.getUserPayments
 );
 
-
-
+// Get User Subscription History
 router.get(
     "/users/:userId/subscriptions",
     auth(Role.SUPER_ADMIN),
     validateRequest(SuperAdminValidation.getUserSubscriptionsSchema),
     Super_Admin_Controller.getUserSubscriptions
+);
+
+
+// Subscription Management
+
+// Get All Subscriptions
+router.get(
+    "/subscriptions",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getAllSubscriptionsSchema),
+    Super_Admin_Controller.getAllSubscriptions
+);
+
+// Get Single Subscription
+router.get(
+    "/subscriptions/:subscriptionId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSingleSubscriptionSchema),
+    Super_Admin_Controller.getSingleSubscription
+);
+
+
+// Payment Management
+
+// Get All Payments
+router.get(
+    "/payments",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getAllPaymentsSchema),
+    Super_Admin_Controller.getAllPayments
+);
+
+// Get Single Payment
+router.get(
+    "/payments/:paymentId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSinglePaymentSchema),
+    Super_Admin_Controller.getSinglePayment
 );
 
 

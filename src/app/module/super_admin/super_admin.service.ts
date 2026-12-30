@@ -3,7 +3,7 @@ import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, 
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetAllPaymentsQuery, IGetAllSubscriptionsQuery, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
@@ -1449,10 +1449,407 @@ const getUserSubscriptions = async (
 };
 
 
+const getAllSubscriptions = async (
+    query: IGetAllSubscriptionsQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const sortBy = query.sortBy || "createdAt";
+    const sortOrder = query.sortOrder === "asc" ? "asc" : "desc";
+
+    const whereConditions: Prisma.SubscriptionWhereInput = {
+        ...(query.status && {
+            status: query.status as SubscriptionStatus,
+        }),
+        ...(query.search && {
+            OR: [
+                {
+                    id: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    organizationId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    createdBy: {
+                        name: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    createdBy: {
+                        email: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    plan: {
+                        name: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+            ],
+        }),
+    };
+
+    const [subscriptions, total] = await prisma.$transaction([
+        prisma.subscription.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                [sortBy]: sortOrder,
+            },
+            select: {
+                id: true,
+                organizationId: true,
+                status: true,
+                startDate: true,
+                endDate: true,
+                cancelAtPeriodEnd: true,
+                createdAt: true,
+                updatedAt: true,
+
+                createdBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+
+                plan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        price: true,
+                        currency: true,
+                        billingCycle: true,
+                        maxMembers: true,
+                        maxTeams: true,
+                        maxProjects: true,
+                    },
+                },
+
+                _count: {
+                    select: {
+                        payments: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.subscription.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: subscriptions,
+    };
+};
+
+
+const getSingleSubscription = async (subscriptionId: string) => {
+    const subscription = await prisma.subscription.findUnique({
+        where: {
+            id: subscriptionId,
+        },
+        select: {
+            id: true,
+            organizationId: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+            cancelAtPeriodEnd: true,
+            createdAt: true,
+            updatedAt: true,
+
+            createdBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                },
+            },
+
+            plan: {
+                select: {
+                    id: true,
+                    name: true,
+                    price: true,
+                    currency: true,
+                    billingCycle: true,
+                    maxMembers: true,
+                    maxTeams: true,
+                    maxProjects: true,
+                    features: true,
+                },
+            },
+
+            payments: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+                select: {
+                    id: true,
+                    amount: true,
+                    currency: true,
+                    status: true,
+                    gateway: true,
+                    transactionId: true,
+                    gatewayTransactionId: true,
+                    paidAt: true,
+                    failedAt: true,
+                    refundedAt: true,
+                    createdAt: true,
+                    expiresAt: true,
+                },
+            },
+        },
+    });
+
+    if (!subscription) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Subscription not found."
+        );
+    }
+
+    return subscription;
+};
+
+
+
+const getAllPayments = async (query: IGetAllPaymentsQuery) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const sortBy = query.sortBy || "createdAt";
+    const sortOrder = query.sortOrder === "asc" ? "asc" : "desc";
+
+    const whereConditions: Prisma.PaymentWhereInput = {
+        ...(query.status && {
+            status: query.status as PaymentStatus,
+        }),
+
+        ...(query.search && {
+            OR: [
+                {
+                    transactionId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    gatewayTransactionId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    subscriptionId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    paidBy: {
+                        name: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    paidBy: {
+                        email: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+            ],
+        }),
+    };
+
+    const [payments, total] = await prisma.$transaction([
+        prisma.payment.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                [sortBy]: sortOrder,
+            },
+            select: {
+                id: true,
+                amount: true,
+                currency: true,
+                status: true,
+                gateway: true,
+                transactionId: true,
+                gatewayTransactionId: true,
+                paidAt: true,
+                failedAt: true,
+                refundedAt: true,
+                createdAt: true,
+                expiresAt: true,
+
+                paidBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+
+                subscription: {
+                    select: {
+                        id: true,
+                        organizationId: true,
+                        status: true,
+                        plan: {
+                            select: {
+                                id: true,
+                                name: true,
+                                billingCycle: true,
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+
+        prisma.payment.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: payments,
+    };
+};
+
+
+
+const getSinglePayment = async (paymentId: string) => {
+    const payment = await prisma.payment.findUnique({
+        where: {
+            id: paymentId,
+        },
+        select: {
+            id: true,
+            amount: true,
+            currency: true,
+            status: true,
+            gateway: true,
+            transactionId: true,
+            gatewayTransactionId: true,
+            paymentUrl: true,
+            paidAt: true,
+            failedAt: true,
+            refundedAt: true,
+            createdAt: true,
+            updatedAt: true,
+            expiresAt: true,
+
+            paidBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                    contactNumber: true,
+                },
+            },
+
+            subscription: {
+                select: {
+                    id: true,
+                    organizationId: true,
+                    status: true,
+                    startDate: true,
+                    endDate: true,
+                    cancelAtPeriodEnd: true,
+
+                    plan: {
+                        select: {
+                            id: true,
+                            name: true,
+                            price: true,
+                            currency: true,
+                            billingCycle: true,
+                        },
+                    },
+                },
+            },
+
+            logs: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+            },
+
+            invoice: {
+                select: {
+                    id: true,
+                    invoiceNumber: true,
+                    createdAt: true,
+                },
+            },
+
+            refunds: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+            },
+        },
+    });
+
+    if (!payment) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Payment not found."
+        );
+    }
+
+    return payment;
+};
 
 
 
 export const Super_Admin_Services = {
+    getSinglePayment,
+    getAllPayments,
+    getSingleSubscription,
+    getAllSubscriptions,
     getUserSubscriptions,
     getUserPayments,
     getUserOrganizations,

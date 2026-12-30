@@ -4,7 +4,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { sendResponse } from '../../utils/sendResponse';
 import { Super_Admin_Services } from './super_admin.service';
-import { IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
+import { IGetAllPaymentsQuery, IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
 import { AppError } from '../../utils/AppError';
 import { Role } from '../../../generated/prisma/enums';
 
@@ -323,7 +323,75 @@ const getUserSubscriptions = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const getAllSubscriptions = catchAsync(async (req: Request, res: Response) => {
+    const query = req.query;
+
+    const result = await Super_Admin_Services.getAllSubscriptions(query);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Subscriptions Retrieved Successfully",
+        data: result,
+    });
+});
+
+
+const getSingleSubscription = catchAsync(async (req: Request, res: Response) => {
+    const { subscriptionId } = req.params;
+
+    const result = await Super_Admin_Services.getSingleSubscription(
+        subscriptionId as string
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Subscription Retrieved Successfully",
+        data: result,
+    });
+});
+
+
+
+const getAllPayments = catchAsync(async (req, res) => {
+    const result = await Super_Admin_Services.getAllPayments(
+        req.query as IGetAllPaymentsQuery
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Payments retrieved successfully!",
+        meta: result.meta,
+        data: result.data,
+    });
+});
+
+
+
+const getSinglePayment = catchAsync(async (req: Request, res: Response) => {
+    const { paymentId } = req.params;
+
+    const result = await Super_Admin_Services.getSinglePayment(paymentId as string);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Payment Details Retrieved Successfully",
+        data: result,
+    });
+});
+
+
+
+
+
 export const Super_Admin_Controller = {
+    getSinglePayment,
+    getAllPayments,
+    getSingleSubscription,
+    getAllSubscriptions,
     getUserSubscriptions,
     getUserPayments,
     getUserOrganizations,
