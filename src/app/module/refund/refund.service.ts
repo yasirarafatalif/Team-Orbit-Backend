@@ -19,6 +19,7 @@ import { ICreateRefundPayload } from "./refund.interface";
 import SSLCommerzPayment from "sslcommerz-lts";
 import { differenceInHours } from "date-fns";
 import { EmailService } from "../../utils/email.service";
+import { AuditLogService } from "../audit-log/audit-log.service";
 
 
 const storeId = config.ssl_store_id;
@@ -200,7 +201,7 @@ const createRefund = async (
                 );
             }
 
-            return await tx.refund.create({
+            const newRefund = await tx.refund.create({
                 data: {
                     paymentId,
                     requestedById: user.userId,
@@ -209,6 +210,23 @@ const createRefund = async (
                     status: RefundStatus.PENDING,
                 },
             });
+
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "REFUND_REQUESTED",
+                entity: "REFUND",
+                entityId: newRefund.id,
+                description: "A refund request was created.",
+                metadata: {
+                    paymentId,
+                    organizationId,
+                    amount: Number(newRefund.amount),
+                    reason: payload.reason,
+                    status: RefundStatus.PENDING,
+                },
+            }, tx);
+
+            return newRefund;
         },
         {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -255,14 +273,34 @@ const createRefund = async (
             gatewayResponse.status !== "success" &&
             gatewayResponse.status !== "processing"
         ) {
-            await prisma.refund.update({
-                where: { id: refund.id },
-                data: {
-                    status: RefundStatus.FAILED,
-                    failureReason:
-                        gatewayResponse.errorReason ||
-                        "SSLCommerz refund request failed",
-                },
+            await prisma.$transaction(async (tx) => {
+                const failedRefund = await tx.refund.update({
+                    where: {
+                        id: refund.id,
+                    },
+                    data: {
+                        status: RefundStatus.FAILED,
+                        failureReason:
+                            gatewayResponse.errorReason ||
+                            "SSLCommerz refund request failed",
+                    },
+                });
+
+                await AuditLogService.createAuditLog({
+                    actorId: user.userId,
+                    action: "REFUND_FAILED",
+                    entity: "REFUND",
+                    entityId: failedRefund.id,
+                    description: "SSLCommerz rejected the refund request.",
+                    metadata: {
+                        paymentId,
+                        organizationId,
+                        amount: Number(failedRefund.amount),
+                        gateway: PaymentGateway.SSLCOMMERZ,
+                        failureReason: failedRefund.failureReason,
+                        status: RefundStatus.FAILED,
+                    },
+                }, tx);
             });
 
             throw new AppError(
@@ -273,27 +311,52 @@ const createRefund = async (
         }
 
         // Initiated does not mean money has been refunded.
-        const updatedRefund = await prisma.refund.update({
-            where: { id: refund.id },
-            data: {
-                status: RefundStatus.PROCESSING,
-                gatewayRefundId: gatewayResponse.refund_ref_id || null,
-            },
+        const updatedRefund = await prisma.$transaction(async (tx) => {
+            const updated = await tx.refund.update({
+                where: {
+                    id: refund.id,
+                },
+                data: {
+                    status: RefundStatus.PROCESSING,
+                    gatewayRefundId: gatewayResponse.refund_ref_id || null,
+                },
+            });
+
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "REFUND_PROCESSING",
+                entity: "REFUND",
+                entityId: updated.id,
+                description: "SSLCommerz accepted the refund request for processing.",
+                metadata: {
+                    paymentId,
+                    organizationId,
+                    amount: Number(updated.amount),
+                    gateway: PaymentGateway.SSLCOMMERZ,
+                    gatewayRefundId: updated.gatewayRefundId,
+                    status: RefundStatus.PROCESSING,
+                },
+            }, tx);
+
+            return updated;
         });
 
-        await EmailService.sendEmail({
-            // to: payment.paidBy.email,
-            to: "yasirarafatalif1@gmail.com",
-            subject: "Your TeamOrbit Refund Request Has Been Submitted",
-            templateName: "refund-initiated",
-            templateData: {
-                name: refundUser?.name || "there",
-                amount: refund.amount.toString(),
-                refundReference: refund.gatewayRefundId,
-                dashboardUrl: config.frontend_url,
-                year: new Date().getFullYear(),
-            },
-        });
+        try {
+            await EmailService.sendEmail({
+                to: "yasirarafatalif1@gmail.com",
+                subject: "Your TeamOrbit Refund Request Has Been Submitted",
+                templateName: "refund-initiated",
+                templateData: {
+                    name: refundUser?.name || "there",
+                    amount: refund.amount.toString(),
+                    refundReference: updatedRefund.gatewayRefundId,
+                    dashboardUrl: config.frontend_url,
+                    year: new Date().getFullYear(),
+                },
+            });
+        } catch (error) {
+            console.error("Refund notification email failed:", error);
+        }
 
 
         return {

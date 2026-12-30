@@ -1,4 +1,4 @@
-import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus, TaskPriority, SubscriptionStatus } from "../../../generated/prisma/enums";
+import { ProjectPriority, ProjectStatus, OrganizationStatus, OrganizationMemberStatus, OrganizationMemberRole, Role, TaskStatus, TaskPriority, SubscriptionStatus, TeamMemberStatus } from "../../../generated/prisma/enums";
 import httpStatus from "http-status";
 import { IAssignTeam, ICreateProject, IProjectQuery, IUpdateProject } from "./projects.interface";
 import { RequestWithUser } from "../../middleware/checkAuth";
@@ -7,6 +7,10 @@ import { AppError } from "../../utils/AppError";
 import { isAfter } from "date-fns";
 import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
 import { checkOrganizationProjectLimit } from "../../utils/project.utils";
+import { generateSlug } from "../../utils/Slug-generator";
+import { AuditLogService } from "../audit-log/audit-log.service";
+import { EmailService } from "../../utils/email.service";
+import config from "../../config";
 
 
 // create projects
@@ -39,40 +43,58 @@ const createProject = async (
         organizationId
     );
     //  Generate slug
-    const baseSlug = payload.name
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
+    const slug = generateSlug(payload.name);
 
-    let slug = baseSlug;
-    let count = 1;
+    const findSlug = await prisma.project.findFirst({
+        where: {
+            organizationId,
+            slug,
+        },
+        select: { id: true },
+    });
 
-    while (
-        await prisma.project.findFirst({
-            where: {
-                organizationId,
-                slug,
-            },
-            select: { id: true },
-        })
-    ) {
-        slug = `${baseSlug}-${count}`;
-        count++;
+    if (findSlug) {
+        throw new AppError(httpStatus.CONFLICT, "This Slug Has Been Already Used.")
     }
 
     // Create project
-    const project = await prisma.project.create({
-        data: {
-            name: payload.name,
-            slug,
-            description: payload.description,
-            priority: payload.priority ?? ProjectPriority.MEDIUM,
-            startDate: payload.startDate ? new Date(payload.startDate) : null,
-            dueDate: payload.dueDate ? new Date(payload.dueDate) : null,
-            organizationId,
-            createdBy: user.userId,
-        },
+    const project = await prisma.$transaction(async (tx) => {
+        // Create project
+        const newProject = await tx.project.create({
+            data: {
+                name: payload.name,
+                slug,
+                description: payload.description,
+                priority: payload.priority ?? ProjectPriority.MEDIUM,
+                startDate: payload.startDate
+                    ? new Date(payload.startDate)
+                    : null,
+                dueDate: payload.dueDate
+                    ? new Date(payload.dueDate)
+                    : null,
+                organizationId,
+                createdBy: user.userId,
+            },
+        });
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "PROJECT_CREATED",
+            entity: "PROJECT",
+            entityId: newProject.id,
+            description: `Project "${newProject.name}" was created.`,
+            metadata: {
+                organizationId,
+                projectName: newProject.name,
+                slug: newProject.slug,
+                priority: newProject.priority,
+                startDate: newProject.startDate,
+                dueDate: newProject.dueDate,
+            },
+        }, tx);
+
+        return newProject;
     });
 
     return project;
@@ -361,8 +383,7 @@ const updateProject = async (
                 httpStatus.BAD_REQUEST,
                 "Due date cannot be earlier than start date"
             );
-        }
-
+        };
         // Update project
         const updatedProject = await tx.project.update({
             where: {
@@ -374,6 +395,55 @@ const updateProject = async (
                 dueDate,
             },
         });
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "PROJECT_UPDATED",
+            entity: "PROJECT",
+            entityId: updatedProject.id,
+            description: `Project "${updatedProject.name}" was updated.`,
+            metadata: {
+                organizationId: project.organizationId,
+                projectName: updatedProject.name,
+                changes: {
+                    name: payload.name !== undefined
+                        ? {
+                            previous: project.name,
+                            new: updatedProject.name,
+                        }
+                        : undefined,
+
+                    description: payload.description !== undefined
+                        ? {
+                            previous: project.description,
+                            new: updatedProject.description,
+                        }
+                        : undefined,
+
+                    priority: payload.priority !== undefined
+                        ? {
+                            previous: project.priority,
+                            new: updatedProject.priority,
+                        }
+                        : undefined,
+
+                    startDate: payload.startDate !== undefined
+                        ? {
+                            previous: project.startDate,
+                            new: updatedProject.startDate,
+                        }
+                        : undefined,
+
+                    dueDate: payload.dueDate !== undefined
+                        ? {
+                            previous: project.dueDate,
+                            new: updatedProject.dueDate,
+                        }
+                        : undefined,
+                },
+            },
+        }, tx);
 
         return updatedProject;
     });
@@ -492,6 +562,54 @@ const assignTeamToProject = async (
                 team: true,
             },
         });
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "PROJECT_TEAM_ASSIGNED",
+            entity: "PROJECT_TEAM",
+            entityId: result.id,
+            description: `Team "${result.team.name}" was assigned to project "${project.name}".`,
+            metadata: {
+                projectId,
+                projectName: project.name,
+                teamId: team.id,
+                teamName: team.name,
+                organizationId: project.organizationId,
+            },
+        }, tx);
+        const members = await prisma.teamMember.findMany({
+            where: {
+                teamId: team.id,
+                status: TeamMemberStatus.ACTIVE,
+            },
+            select: {
+                user: {
+                    select: {
+                        name: true,
+                        email: true,
+                    },
+                },
+            },
+        });
+
+        await Promise.allSettled(
+            members.map(({ user: member }) =>
+                EmailService.sendEmail({
+                    // to: member.email,
+                    to: "yasirarafatalif1@gmail.com",
+                    subject: "A New Project Has Been Assigned to Your Team",
+                    templateName: "project-team-assigned",
+                    templateData: {
+                        name: member.name,
+                        teamName: team.name,
+                        projectName: project.name,
+                        dashboardUrl: config.frontend_url,
+                        year: new Date().getFullYear(),
+                    },
+                })
+            )
+        );
 
         return result;
     });
@@ -673,43 +791,20 @@ const deleteProject = async (
     }
 
     // Check organization membership
-    if (user.role !== Role.SUPER_ADMIN) {
-        const member = await prisma.organizationMember.findFirst({
-            where: {
-                organizationId: project.organizationId,
-                userId: user.userId,
-                status: OrganizationMemberStatus.ACTIVE,
-            },
-        });
-
-        if (!member) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You are not an active member of this organization"
-            );
-        }
-
-        // Check permission
-        const allowedRoles: OrganizationMemberRole[] = [
-            OrganizationMemberRole.ORGANIZATION_OWNER,
-            OrganizationMemberRole.ORGANIZATION_ADMIN,
-        ];
-
-        if (!allowedRoles.includes(member.organizationRole)) {
-            throw new AppError(
-                httpStatus.FORBIDDEN,
-                "You do not have permission to delete this project"
-            );
-        }
-    }
+    await checkOrganizationAdminPermission(
+        prisma,
+        project.organizationId,
+        user.userId,
+        user.role
+    )
 
     // Soft delete project and remove team assignments
     const result = await prisma.$transaction(async (tx) => {
 
         // Remove project team assignments
-        await tx.projectTeam.deleteMany({
+        const removedAssignments = await tx.projectTeam.deleteMany({
             where: {
-                projectId: projectId as string
+                projectId,
             },
         });
 
@@ -723,12 +818,27 @@ const deleteProject = async (
             },
         });
 
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "PROJECT_DELETED",
+            entity: "PROJECT",
+            entityId: deletedProject.id,
+            description: `Project "${deletedProject.name}" was deleted.`,
+            metadata: {
+                organizationId: project.organizationId,
+                projectName: deletedProject.name,
+                slug: deletedProject.slug,
+                removedTeamAssignments: removedAssignments.count,
+                deletedAt: deletedProject.deletedAt,
+            },
+        }, tx);
+
         return deletedProject;
     });
 
     return result;
 };
-
 
 // get overview
 const getProjectOverview = async (
