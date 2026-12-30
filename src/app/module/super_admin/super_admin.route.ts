@@ -128,11 +128,13 @@ router.get(
 );
 
 
-// router.get(
-//     "/users/:userId/subscriptions",
-//     auth(Role.SUPER_ADMIN),
-//     Super_Admin_Controller.getUserSubscriptions
-// );
+
+router.get(
+    "/users/:userId/subscriptions",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getUserSubscriptionsSchema),
+    Super_Admin_Controller.getUserSubscriptions
+);
 
 
 

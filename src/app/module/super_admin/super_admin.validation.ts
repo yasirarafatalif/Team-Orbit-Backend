@@ -145,10 +145,22 @@ const getUserPaymentsSchema = z.object({
 });
 
 
+const getUserSubscriptionsSchema = z.object({
+    params: z.object({
+        userId: z.string().uuid("Invalid user ID"),
+    }),
+    query: z.object({
+        page: z.string().optional().default("1"),
+        limit: z.string().optional().default("10"),
+    }),
+});
+
+
 
 
 export const SuperAdminValidation = {
     getUserPaymentsSchema,
+    getUserSubscriptionsSchema,
     getUserOrganizationsSchema,
     deleteUserSchema,
     updateUserRoleSchema,

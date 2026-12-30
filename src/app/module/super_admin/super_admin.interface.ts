@@ -35,11 +35,18 @@ export interface IUpdateUserRole {
 };
 
 export interface IGetUserOrganizationsQuery {
-    page?: string;
-    limit?: string;
+  page?: string;
+  limit?: string;
 };
 
 export interface IGetUserPaymentsQuery {
-    page?: string;
-    limit?: string;
-}
+  page?: string;
+  limit?: string;
+};
+
+
+export interface IGetUserSubscriptionsQuery {
+  page?: string;
+  limit?: string;
+};
+

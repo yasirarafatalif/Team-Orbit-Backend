@@ -273,7 +273,7 @@ const getUserOrganizations = catchAsync(
 
         const result =
             await Super_Admin_Services.getUserOrganizations(
-                userId as string, 
+                userId as string,
                 query
             );
 
@@ -305,7 +305,26 @@ const getUserPayments = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const getUserSubscriptions = catchAsync(async (req: Request, res: Response) => {
+    const { userId } = req.params;
+    const query = req.query;
+
+    const result = await Super_Admin_Services.getUserSubscriptions(
+        userId as string,
+        query
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "User Subscription History Retrieved Successfully",
+        data: result,
+    });
+});
+
+
 export const Super_Admin_Controller = {
+    getUserSubscriptions,
     getUserPayments,
     getUserOrganizations,
     deleteUser,

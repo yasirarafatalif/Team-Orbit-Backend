@@ -3,7 +3,7 @@ import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, 
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
@@ -1361,9 +1361,99 @@ const getUserPayments = async (
 };
 
 
+const getUserSubscriptions = async (
+    userId: string,
+    query: IGetUserSubscriptionsQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const user = await prisma.user.findFirst({
+        where: {
+            id: userId,
+            isDeleted: false,
+            status: {
+                not: UserStatus.DELETED,
+            },
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+        },
+    });
+
+    if (!user) {
+        throw new AppError(httpStatus.NOT_FOUND, "User not found.");
+    }
+
+    const whereConditions: Prisma.SubscriptionWhereInput = {
+        createdById: userId,
+    };
+
+    const [subscriptions, total] = await prisma.$transaction([
+        prisma.subscription.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            select: {
+                id: true,
+                organizationId: true,
+                status: true,
+                startDate: true,
+                endDate: true,
+                cancelAtPeriodEnd: true,
+                createdAt: true,
+                updatedAt: true,
+
+                plan: {
+                    select: {
+                        id: true,
+                        name: true,
+                        price: true,
+                        currency: true,
+                        billingCycle: true,
+                        maxMembers: true,
+                        maxTeams: true,
+                        maxProjects: true,
+                    },
+                },
+
+                _count: {
+                    select: {
+                        payments: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.subscription.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        user,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: subscriptions,
+    };
+};
+
+
+
 
 
 export const Super_Admin_Services = {
+    getUserSubscriptions,
     getUserPayments,
     getUserOrganizations,
     deleteUser,
