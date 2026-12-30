@@ -1,9 +1,9 @@
 import httpStatus from 'http-status';
-import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, PaymentStatus, Prisma, Role, SubscriptionStatus, UserStatus } from "../../../generated/prisma/client";
+import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, PaymentStatus, Prisma, RefundStatus, Role, SubscriptionStatus, UserStatus } from "../../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IGetAllPaymentsQuery, IGetAllSubscriptionsQuery, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetAllPaymentsQuery, IGetAllRefundsQuery, IGetAllSubscriptionsQuery, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IGetUserSubscriptionsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
@@ -1271,7 +1271,6 @@ const getUserOrganizations = async (
     };
 };
 
-
 const getUserPayments = async (
     userId: string,
     query: IGetUserPaymentsQuery
@@ -1360,7 +1359,6 @@ const getUserPayments = async (
     };
 };
 
-
 const getUserSubscriptions = async (
     userId: string,
     query: IGetUserSubscriptionsQuery
@@ -1447,7 +1445,6 @@ const getUserSubscriptions = async (
         data: subscriptions,
     };
 };
-
 
 const getAllSubscriptions = async (
     query: IGetAllSubscriptionsQuery
@@ -1568,7 +1565,6 @@ const getAllSubscriptions = async (
     };
 };
 
-
 const getSingleSubscription = async (subscriptionId: string) => {
     const subscription = await prisma.subscription.findUnique({
         where: {
@@ -1638,8 +1634,6 @@ const getSingleSubscription = async (subscriptionId: string) => {
 
     return subscription;
 };
-
-
 
 const getAllPayments = async (query: IGetAllPaymentsQuery) => {
     const page = Math.max(1, Number(query.page) || 1);
@@ -1757,8 +1751,6 @@ const getAllPayments = async (query: IGetAllPaymentsQuery) => {
     };
 };
 
-
-
 const getSinglePayment = async (paymentId: string) => {
     const payment = await prisma.payment.findUnique({
         where: {
@@ -1844,8 +1836,199 @@ const getSinglePayment = async (paymentId: string) => {
 };
 
 
+const getAllRefunds = async (query: IGetAllRefundsQuery) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const sortBy = query.sortBy || "createdAt";
+    const sortOrder = query.sortOrder === "asc" ? "asc" : "desc";
+
+    const whereConditions: Prisma.RefundWhereInput = {
+        ...(query.status && {
+            status: query.status as RefundStatus,
+        }),
+
+        ...(query.search && {
+            OR: [
+                {
+                    refundTrxId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    gatewayRefundId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    paymentId: {
+                        contains: query.search,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    requestedBy: {
+                        name: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+                {
+                    requestedBy: {
+                        email: {
+                            contains: query.search,
+                            mode: "insensitive",
+                        },
+                    },
+                },
+            ],
+        }),
+    };
+
+    const [refunds, total] = await prisma.$transaction([
+        prisma.refund.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                [sortBy]: sortOrder,
+            },
+            select: {
+                id: true,
+                amount: true,
+                reason: true,
+                status: true,
+                refundTrxId: true,
+                gatewayRefundId: true,
+                failureReason: true,
+                processedAt: true,
+                createdAt: true,
+                updatedAt: true,
+
+                requestedBy: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+
+                payment: {
+                    select: {
+                        id: true,
+                        amount: true,
+                        currency: true,
+                        status: true,
+                        gateway: true,
+                        transactionId: true,
+                        gatewayTransactionId: true,
+                        paidAt: true,
+                    },
+                },
+            },
+        }),
+
+        prisma.refund.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: refunds,
+    };
+};
+
+
+const getSingleRefund = async (refundId: string) => {
+    if (!refundId) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Refund ID is required."
+        );
+    }
+
+    const refund = await prisma.refund.findUnique({
+        where: {
+            id: refundId,
+        },
+        select: {
+            id: true,
+            paymentId: true,
+            amount: true,
+            reason: true,
+            status: true,
+            refundTrxId: true,
+            gatewayRefundId: true,
+            failureReason: true,
+            processedAt: true,
+            createdAt: true,
+            updatedAt: true,
+
+            requestedBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                    imageUrl: true,
+                },
+            },
+
+            payment: {
+                select: {
+                    id: true,
+                    amount: true,
+                    currency: true,
+                    status: true,
+                    gateway: true,
+                    transactionId: true,
+                    gatewayTransactionId: true,
+                    paidAt: true,
+                    refundedAt: true,
+
+                    subscription: {
+                        select: {
+                            id: true,
+                            organizationId: true,
+                            status: true,
+                            plan: {
+                                select: {
+                                    id: true,
+                                    name: true,
+                                    billingCycle: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (!refund) {
+        throw new AppError(
+            httpStatus.NOT_FOUND,
+            "Refund not found."
+        );
+    }
+
+    return refund;
+};
+
+
 
 export const Super_Admin_Services = {
+    getSingleRefund,
+    getAllRefunds,
     getSinglePayment,
     getAllPayments,
     getSingleSubscription,

@@ -72,4 +72,15 @@ export interface IGetAllPaymentsQuery {
 
 
 
+export interface IGetAllRefundsQuery {
+    page?: string;
+    limit?: string;
+    search?: string;
+    status?: string;
+    sortBy?: string;
+    sortOrder?: string;
+};
+
+
+
 

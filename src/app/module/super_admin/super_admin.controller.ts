@@ -4,7 +4,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { sendResponse } from '../../utils/sendResponse';
 import { Super_Admin_Services } from './super_admin.service';
-import { IGetAllPaymentsQuery, IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
+import { IGetAllPaymentsQuery, IGetAllRefundsQuery, IOrganizationQuery, IOrganizationRequestQuery } from './super_admin.interface';
 import { AppError } from '../../utils/AppError';
 import { Role } from '../../../generated/prisma/enums';
 
@@ -384,10 +384,37 @@ const getSinglePayment = catchAsync(async (req: Request, res: Response) => {
 });
 
 
+const getAllRefunds = catchAsync(async (req, res) => {
+    const result = await Super_Admin_Services.getAllRefunds(
+        req.query as IGetAllRefundsQuery
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Refunds retrieved successfully!",
+        meta: result.meta,
+        data: result.data,
+    });
+});
 
 
+const getSingleRefund = catchAsync(async (req, res) => {
+    const result = await Super_Admin_Services.getSingleRefund(
+        req.params.refundId as string
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Refund retrieved successfully!",
+        data: result,
+    });
+});
 
 export const Super_Admin_Controller = {
+    getSingleRefund,
+    getAllRefunds,
     getSinglePayment,
     getAllPayments,
     getSingleSubscription,

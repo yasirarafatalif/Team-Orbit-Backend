@@ -186,5 +186,23 @@ router.get(
 );
 
 
+router.get(
+    "/refunds",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getAllRefundsSchema),
+    Super_Admin_Controller.getAllRefunds
+);
+
+
+router.get(
+    "/refunds/:refundId",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getSingleRefundSchema),
+    Super_Admin_Controller.getSingleRefund
+);
+
+
+
+
 
 export const SuperAdminRoutes = router;

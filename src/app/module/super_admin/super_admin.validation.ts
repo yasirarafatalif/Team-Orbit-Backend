@@ -1,5 +1,5 @@
 import z from "zod";
-import { OrganizationRequestStatus, OrganizationStatus, PaymentStatus, Role, SubscriptionStatus } from "../../../generated/prisma/enums";
+import { OrganizationRequestStatus, OrganizationStatus, PaymentStatus, RefundStatus, Role, SubscriptionStatus } from "../../../generated/prisma/enums";
 
 
 const reviewOrganizationRequestSchema = z.object({
@@ -211,9 +211,38 @@ const getSinglePaymentSchema = z.object({
     }),
 });
 
+const getAllRefundsSchema = z.object({
+    query: z.object({
+        page: z.string().default("1"),
+        limit: z.string().default("10"),
+        search: z.string().optional(),
+
+        status: z.nativeEnum(RefundStatus).optional(),
+
+        sortBy: z.enum([
+            "createdAt",
+            "updatedAt",
+            "processedAt",
+            "amount",
+        ]).default("createdAt"),
+
+        sortOrder: z.enum(["asc", "desc"]).default("desc"),
+    }),
+});
+
+
+const getSingleRefundSchema = z.object({
+    params: z.object({
+        refundId: z.string().uuid("Invalid refund ID"),
+    }),
+});
+
+
 
 
 export const SuperAdminValidation = {
+    getSingleRefundSchema,
+    getAllRefundsSchema,
     getSinglePaymentSchema,
     getAllPaymentsSchema,
     getSingleSubscriptionSchema,
