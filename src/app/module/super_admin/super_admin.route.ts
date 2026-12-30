@@ -119,11 +119,14 @@ router.get(
 );
 
 
-// router.get(
-//     "/users/:userId/payments",
-//     auth(Role.SUPER_ADMIN),
-//     Super_Admin_Controller.getUserPayments
-// );
+
+router.get(
+    "/users/:userId/payments",
+    auth(Role.SUPER_ADMIN),
+    validateRequest(SuperAdminValidation.getUserPaymentsSchema),
+    Super_Admin_Controller.getUserPayments
+);
+
 
 // router.get(
 //     "/users/:userId/subscriptions",

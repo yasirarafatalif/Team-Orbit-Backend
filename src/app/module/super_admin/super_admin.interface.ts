@@ -38,3 +38,8 @@ export interface IGetUserOrganizationsQuery {
     page?: string;
     limit?: string;
 };
+
+export interface IGetUserPaymentsQuery {
+    page?: string;
+    limit?: string;
+}

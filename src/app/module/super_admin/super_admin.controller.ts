@@ -287,10 +287,26 @@ const getUserOrganizations = catchAsync(
 );
 
 
+const getUserPayments = catchAsync(async (req: Request, res: Response) => {
+    const { userId } = req.params;
+    const query = req.query;
 
+    const result = await Super_Admin_Services.getUserPayments(
+        userId as string,
+        query
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "User Payment History Retrieved Successfully",
+        data: result,
+    });
+});
 
 
 export const Super_Admin_Controller = {
+    getUserPayments,
     getUserOrganizations,
     deleteUser,
     updateUserStatus,

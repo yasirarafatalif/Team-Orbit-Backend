@@ -3,7 +3,7 @@ import { OrganizationMemberRole, OrganizationRequestStatus, OrganizationStatus, 
 import { prisma } from "../../lib/prisma";
 import { RequestWithUser } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
-import { IAcceptOrganization, IGetUserOrganizationsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
+import { IAcceptOrganization, IGetUserOrganizationsQuery, IGetUserPaymentsQuery, IOrganizationQuery, IOrganizationRequestQuery, IUpdateOrganizationStatus } from "./super_admin.interface";
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
 import { IQuery } from '../../interface';
@@ -1184,8 +1184,6 @@ const deleteUser = async (userId: string) => {
     return result;
 };
 
-
-
 const getUserOrganizations = async (
     userId: string,
     query: IGetUserOrganizationsQuery
@@ -1274,8 +1272,99 @@ const getUserOrganizations = async (
 };
 
 
+const getUserPayments = async (
+    userId: string,
+    query: IGetUserPaymentsQuery
+) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const user = await prisma.user.findFirst({
+        where: {
+            id: userId,
+            isDeleted: false,
+            status: { not: UserStatus.DELETED },
+        },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+        },
+    });
+
+    if (!user) {
+        throw new AppError(httpStatus.NOT_FOUND, "User not found.");
+    }
+
+    const whereConditions: Prisma.PaymentWhereInput = {
+        paidById: userId,
+    };
+
+    const [payments, total] = await prisma.$transaction([
+        prisma.payment.findMany({
+            where: whereConditions,
+            skip,
+            take: limit,
+            orderBy: {
+                createdAt: "desc",
+            },
+            select: {
+                id: true,
+                amount: true,
+                currency: true,
+                status: true,
+                gateway: true,
+                transactionId: true,
+                gatewayTransactionId: true,
+                paidAt: true,
+                failedAt: true,
+                refundedAt: true,
+                createdAt: true,
+                expiresAt: true,
+
+                subscription: {
+                    select: {
+                        id: true,
+                        status: true,
+                        startDate: true,
+                        endDate: true,
+                        plan: {
+                            select: {
+                                id: true,
+                                name: true,
+                                price: true,
+                                currency: true,
+                                billingCycle: true,
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+
+        prisma.payment.count({
+            where: whereConditions,
+        }),
+    ]);
+
+    return {
+        user,
+        meta: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+        data: payments,
+    };
+};
+
+
+
 
 export const Super_Admin_Services = {
+    getUserPayments,
     getUserOrganizations,
     deleteUser,
     updateUserStatus,
