@@ -245,7 +245,7 @@ const createRefund = async (
 			throw new AppError(
 				httpStatus.BAD_GATEWAY,
 				gatewayResponse.errorReason ||
-					"SSLCommerz refund authentication failed",
+				"SSLCommerz refund authentication failed",
 			);
 		}
 
@@ -327,7 +327,8 @@ const createRefund = async (
 
 		try {
 			await EmailService.sendEmail({
-				to: "yasirarafatalif1@gmail.com",
+				to: refundUser?.email as string,
+				// to: "yasirarafatalif1@gmail.com",
 				subject: "Your TeamOrbit Refund Request Has Been Submitted",
 				templateName: "refund-initiated",
 				templateData: {
@@ -443,8 +444,6 @@ const getRefundDetails = async (refundId: string, user: RequestWithUser) => {
 // Check Refund Status from SSLCommerz
 const checkRefundStatus = async (refundId: string, user: RequestWithUser) => {
 	const refund = await getRefundDetails(refundId, user);
-	console.log("2. Refund details:", refund);
-
 	if (!refund.gatewayRefundId) {
 		throw new AppError(
 			httpStatus.BAD_REQUEST,
@@ -463,7 +462,6 @@ const checkRefundStatus = async (refundId: string, user: RequestWithUser) => {
 	});
 
 	const gatewayResponse = response.data;
-	console.log(response.data);
 
 	if (gatewayResponse.APIConnect !== "DONE") {
 		throw new AppError(

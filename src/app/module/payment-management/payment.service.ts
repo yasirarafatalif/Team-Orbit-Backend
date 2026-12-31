@@ -186,7 +186,6 @@ const initPayment = async (subscriptionId: string, user: RequestWithUser) => {
 			id: user.userId,
 		},
 	});
-	// console.log(customer)
 
 	if (!customer || customer.isDeleted || customer.status !== "ACTIVE") {
 		throw new AppError(httpStatus.NOT_FOUND, "Customer information not found");

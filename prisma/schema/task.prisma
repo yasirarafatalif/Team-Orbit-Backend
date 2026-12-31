@@ -15,7 +15,7 @@ model Task {
 
   // Team Relation
   teamId String
-  team   Team   @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
   // Creator Relation
   createdBy String

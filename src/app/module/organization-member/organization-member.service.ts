@@ -123,7 +123,6 @@ const inviteMember = async (
 	const invitationToken = randomBytes(32).toString("hex");
 
 	const tokenHash = createHash("sha256").update(invitationToken).digest("hex");
-	console.log("create", tokenHash);
 
 	const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
@@ -183,7 +182,8 @@ const inviteMember = async (
 
 	// Send invitation email
 	await EmailService.sendEmail({
-		to: "yasirarafatalif1@gmail.com",
+		to: email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: `You're invited to join ${organization.name} | TeamOrbit`,
 		templateName: "organization-invitation",
 		templateData: {
@@ -297,70 +297,6 @@ const respondMemberInvitation = async (
 				invitation.organizationId,
 				invitation.id,
 			);
-
-			// Find active subscription
-			// const activeSubscription = await tx.subscription.findFirst({
-			//     where: {
-			//         organizationId: invitation.organizationId,
-			//         status: SubscriptionStatus.ACTIVE,
-			//     },
-			//     include: {
-			//         plan: true,
-			//     },
-			//     orderBy: {
-			//         createdAt: "desc",
-			//     },
-			// });
-
-			// const now = new Date();
-
-			// // Check subscription expiration
-			// const subscription =
-			//     activeSubscription &&
-			//         (!activeSubscription.endDate ||
-			//             activeSubscription.endDate > now)
-			//         ? activeSubscription
-			//         : null;
-
-			// // No subscription or expired subscription = 5 members
-			// const memberLimit = subscription
-			//     ? subscription.plan.maxMembers
-			//     : 5;
-
-			// // null means unlimited
-			// if (memberLimit !== null) {
-
-			//     // Count active members
-			//     const existingMembers = await tx.organizationMember.count({
-			//         where: {
-			//             organizationId: invitation.organizationId,
-			//             status: OrganizationMemberStatus.ACTIVE,
-			//         },
-			//     });
-
-			//     // Count other pending invitations (exclude current invitation)
-			//     const pendingInvitations = await tx.organizationInvitation.count({
-			//         where: {
-			//             organizationId: invitation.organizationId,
-			//             status: OrganizationInvitationStatus.PENDING,
-			//             expiresAt: {
-			//                 gt: now,
-			//             },
-			//             id: {
-			//                 not: invitation.id,
-			//             },
-			//         },
-			//     });
-
-			//     const totalMembers = existingMembers + pendingInvitations;
-
-			//     if (totalMembers >= memberLimit) {
-			//         throw new AppError(
-			//             httpStatus.FORBIDDEN,
-			//             `Your organization has reached its member limit (${memberLimit}). Please upgrade your plan.`
-			//         );
-			//     }
-			// }
 		}
 
 		//  Create organization membership only when accepted

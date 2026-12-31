@@ -22,6 +22,7 @@ import { checkOrganizationTeamLimit } from "../../utils/TeamLimitChechk.utils";
 import { generateSlug } from "../../utils/Slug-generator";
 import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
 import { AuditLogService } from "../audit-log/audit-log.service";
+import { subDays } from "date-fns";
 
 const createTeam = async (
 	organizationId: string,
@@ -301,31 +302,31 @@ const getTeamDetails = async (teamId: string, user: RequestWithUser) => {
 	// Get Creator Details
 	const creator = team.createdBy
 		? await prisma.user.findUnique({
-				where: {
-					id: team.createdBy,
-				},
-				select: {
-					id: true,
-					name: true,
-					email: true,
-					imageUrl: true,
-				},
-			})
+			where: {
+				id: team.createdBy,
+			},
+			select: {
+				id: true,
+				name: true,
+				email: true,
+				imageUrl: true,
+			},
+		})
 		: null;
 
 	// Get Updater Details
 	const updater = team.updatedBy
 		? await prisma.user.findUnique({
-				where: {
-					id: team.updatedBy,
-				},
-				select: {
-					id: true,
-					name: true,
-					email: true,
-					imageUrl: true,
-				},
-			})
+			where: {
+				id: team.updatedBy,
+			},
+			select: {
+				id: true,
+				name: true,
+				email: true,
+				imageUrl: true,
+			},
+		})
 		: null;
 
 	return {
@@ -1260,7 +1261,27 @@ const getTeamOverview = async (teamId: string, user: RequestWithUser) => {
 	};
 };
 
+const cleanupDeletedTeams = async () => {
+	const retentionDate = subDays(new Date(), 30);
+
+	const result = await prisma.team.deleteMany({
+		where: {
+			deletedAt: {
+				not: null,
+				lt: retentionDate,
+			},
+			task: {
+				none: {},
+			},
+		},
+	});
+
+	return result;
+};
+
+
 export const TeamService = {
+	cleanupDeletedTeams,
 	createTeam,
 	getAllTeams,
 	getTeamDetails,

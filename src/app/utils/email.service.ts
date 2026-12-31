@@ -1,7 +1,9 @@
 import ejs from "ejs";
 // import path from "path";
 import path from "node:path";
-import resend from "../lib/resend";
+// import resend from "../lib/resend";
+import config from "../config";
+import transporter from "../lib/nodemailer";
 
 interface SendEmailPayload {
 	to: string;
@@ -26,8 +28,14 @@ const sendEmail = async ({
 
 	const html = await ejs.renderFile(templatePath, templateData);
 
-	const { data, error } = await resend.emails.send({
-		from: "onboarding@resend.dev",
+	// const { data, error } = await resend.emails.send({
+	// 	from: "onboarding@resend.dev",
+	// 	to,
+	// 	subject,
+	// 	html,
+	// });
+	const { data, error } = await transporter.sendMail({
+		from: config.smtp_user,
 		to,
 		subject,
 		html,

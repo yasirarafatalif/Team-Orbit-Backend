@@ -12,6 +12,8 @@ model Organization {
     // updatedBy     String?
     // updatedByUser User?   @relation("UpdatedOrganizations", fields: [updatedBy], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
+    subscriptions Subscription[]
+
     reviewedBy String?
     reviewer   User?   @relation("OrganizationRequestReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
 

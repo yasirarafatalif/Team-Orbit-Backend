@@ -48,7 +48,7 @@ export default {
 	redis_host: process.env.REDIS_HOST!,
 	redis_port: process.env.REDIS_PORT!,
 
-	smtp_user: process.env.SMTP_USER!,
+	// smtp_user: process.env.SMTP_USER!,
 	smtp_password: process.env.SMTP_PASSWORD!,
 	email_sender: process.env.EMAIL_SENDER!,
 
@@ -61,4 +61,9 @@ export default {
 	ssl_live: process.env.SSL_IS_LIVE!,
 
 	resend_api_key: process.env.RESEND_API_KEY!,
+
+	smtp_host: process.env.SMTP_HOST!,
+	smtp_port: process.env.SMTP_PORT!,
+	smtp_user: process.env.SMTP_USER!,
+	smtp_pass: process.env.SMTP_PASS!,
 };

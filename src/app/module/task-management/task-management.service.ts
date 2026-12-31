@@ -18,6 +18,7 @@ import type { RequestWithUser } from "../../middleware/checkAuth";
 import { prisma } from "../../lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
 import { AuditLogService } from "../audit-log/audit-log.service";
+import { subDays } from "date-fns";
 
 const createTask = async (
 	projectId: string,
@@ -69,7 +70,7 @@ const createTask = async (
 		if (
 			membership.organizationRole !== OrganizationMemberRole.MANAGER &&
 			membership.organizationRole !==
-				OrganizationMemberRole.ORGANIZATION_ADMIN &&
+			OrganizationMemberRole.ORGANIZATION_ADMIN &&
 			membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_OWNER
 		) {
 			throw new AppError(
@@ -394,7 +395,7 @@ const updateTask = async (
 		if (
 			membership.organizationRole !== OrganizationMemberRole.MANAGER &&
 			membership.organizationRole !==
-				OrganizationMemberRole.ORGANIZATION_OWNER &&
+			OrganizationMemberRole.ORGANIZATION_OWNER &&
 			membership.organizationRole !== OrganizationMemberRole.ORGANIZATION_ADMIN
 		) {
 			throw new AppError(
@@ -907,7 +908,33 @@ const getTeamTasks = async (
 	};
 };
 
+const cleanupDeletedTasks = async () => {
+	try {
+		const retentionDate = subDays(new Date(), 30);
+
+		const result = await prisma.task.deleteMany({
+			where: {
+				deletedAt: {
+					not: null,
+					lt: retentionDate,
+				},
+			},
+		});
+
+		// console.log(
+		// 	`[Task Cleanup] ${result.count} deleted tasks permanently removed.`
+		// );
+
+		return result;
+	} catch (error) {
+		// console.error("[Task Cleanup] Failed to clean up deleted tasks:", error);
+		throw error;
+	}
+};
+
+
 export const TaskManagementService = {
+	cleanupDeletedTasks,
 	createTask,
 	getAllTasks,
 	getSingleTask,

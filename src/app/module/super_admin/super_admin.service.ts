@@ -473,8 +473,8 @@ const reviewOrganizationRequest = async (
 	try {
 		if (result.action === "APPROVED") {
 			await EmailService.sendEmail({
-				// to: result.applicant.email,
-				to: "yasirarafatalif1@gmail.com",
+				to: result.applicant.email,
+				// to: "yasirarafatalif1@gmail.com",
 				subject: "Organization Request Approved | TeamOrbit",
 				templateName: "organization-request-approved",
 				templateData: {
@@ -487,8 +487,8 @@ const reviewOrganizationRequest = async (
 			});
 		} else {
 			await EmailService.sendEmail({
-				// to: result.applicant.email,
-				to: "yasirarafatalif1@gmail.com",
+				to: result.applicant.email,
+				// to: "yasirarafatalif1@gmail.com",
 				subject: "Organization Request Update | TeamOrbit",
 				templateName: "organization-request-rejected",
 				templateData: {

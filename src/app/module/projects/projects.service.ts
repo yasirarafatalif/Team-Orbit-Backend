@@ -24,6 +24,7 @@ import { generateSlug } from "../../utils/Slug-generator";
 import { AuditLogService } from "../audit-log/audit-log.service";
 import { EmailService } from "../../utils/email.service";
 import config from "../../config";
+import { subDays } from "date-fns";
 
 // create projects
 const createProject = async (
@@ -605,8 +606,8 @@ const assignTeamToProject = async (
 		await Promise.allSettled(
 			members.map(({ user: member }) =>
 				EmailService.sendEmail({
-					// to: member.email,
-					to: "yasirarafatalif1@gmail.com",
+					to: member.email,
+					// to: "yasirarafatalif1@gmail.com",
 					subject: "A New Project Has Been Assigned to Your Team",
 					templateName: "project-team-assigned",
 					templateData: {
@@ -1063,7 +1064,23 @@ const getProjectStatistics = async (
 	};
 };
 
+const cleanupDeletedProjects = async () => {
+    const retentionDate = subDays(new Date(), 30);
+
+    const result = await prisma.project.deleteMany({
+        where: {
+            deletedAt: {
+                not: null,
+                lt: retentionDate,
+            },
+        },
+    });
+
+    return result;
+};
+
 export const ProjectService = {
+	cleanupDeletedProjects,
 	createProject,
 	getAllProjects,
 	getSingleProject,

@@ -75,7 +75,8 @@ const registerUser = async (payload: IRegisterUserPayload) => {
 	);
 	// Send OTP email
 	await EmailService.sendEmail({
-		to: "yasirarafatalif1@gmail.com",
+		to: email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: "Verify Your Email Address | TeamOrbit",
 		templateName: "registration-otp",
 		templateData: {
@@ -200,8 +201,8 @@ const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
 
 	// Send account created email
 	await EmailService.sendEmail({
-		// to: createdUser.email,
-		to: "yasirarafatalif1@gmail.com",
+		to: createdUser.email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: "Account Created Successfully | TeamOrbit",
 		templateName: "account-created-success",
 		templateData: {
@@ -389,7 +390,7 @@ const googleLogIn = async (payload: IGoogleLogInPayload) => {
 		});
 		googleIdTokenPayload = ticket.getPayload();
 	} catch (error) {
-		console.log("Google ID Token Verification Failed", error);
+		// console.log("Google ID Token Verification Failed", error);
 
 		throw new AppError(
 			httpStatus.UNAUTHORIZED,
@@ -527,7 +528,6 @@ const googleLogIn = async (payload: IGoogleLogInPayload) => {
 };
 
 // forgot password
-
 const forgetPassword = async (payload: IForgotPasswordPayload) => {
 	const { email } = payload;
 
@@ -581,7 +581,8 @@ const forgetPassword = async (payload: IForgotPasswordPayload) => {
 	});
 	// Send password reset OTP email
 	await EmailService.sendEmail({
-		to: "yasirarafatalif1@gmail.com",
+		to: email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: "Reset Your Password | TeamOrbit",
 		templateName: "forgot-password",
 		templateData: {
@@ -714,7 +715,8 @@ const resetPassword = async (payload: IResetPasswordPayload) => {
 	await redisClient.del([key]);
 
 	await EmailService.sendEmail({
-		to: "yasirarafatalif1@gmail.com",
+		to: isUserExist.email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: "Password Changed Successfully | TeamOrbit",
 		templateName: "password-reset-success",
 		templateData: {
@@ -827,7 +829,8 @@ const changePassword = async (payload: IChangePasswordPayload) => {
 	});
 
 	await EmailService.sendEmail({
-		to: "yasirarafatalif1@gmail.com",
+		to: isUserExist.email,
+		// to: "yasirarafatalif1@gmail.com",
 		subject: "Password Changed Successfully | TeamOrbit",
 		templateName: "password-reset-success",
 		templateData: {

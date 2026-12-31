@@ -83,7 +83,6 @@ const applyForOrganization = catchAsync(async (req: Request, res: Response) => {
 });
 
 const createOrganization = catchAsync(async (req: Request, res: Response) => {
-	// console.log(req.body)
 	if (!req.file) {
 		throw new AppError(httpStatus.BAD_REQUEST, "File not found.");
 	}

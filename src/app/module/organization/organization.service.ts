@@ -24,6 +24,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import { checkOrganizationAdminPermission } from "../../utils/Role-Check.utlis";
 import { generateSlug } from "../../utils/Slug-generator";
 import { AuditLogService } from "../audit-log/audit-log.service";
+import { subDays } from "date-fns";
 
 // Get All Public Organizations
 const getPublicOrganizations = async (query: IGetPublicOrganizationsQuery) => {
@@ -1431,6 +1432,7 @@ const deleteOrganization = async (
 				name: true,
 				slug: true,
 				deletedAt: true,
+				status: true,
 			},
 		});
 
@@ -1519,7 +1521,23 @@ const getMyOrganizationRequests = async (
 	};
 };
 
+const cleanupDeletedOrganizations = async () => {
+	const retentionDate = subDays(new Date(), 30);
+
+	const result = await prisma.organization.deleteMany({
+		where: {
+			deletedAt: {
+				not: null,
+				lt: retentionDate,
+			},
+		},
+	});
+
+	return result;
+};
+
 export const OrganizationServices = {
+	cleanupDeletedOrganizations,
 	deleteOrganization,
 	getMyOrganizationRequests,
 	updateOrganization,
