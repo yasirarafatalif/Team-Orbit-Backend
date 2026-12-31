@@ -8,37 +8,32 @@ import { PlanController } from "./plan.controller";
 const router = Router();
 
 router.post(
-    "/",
-    auth(Role.SUPER_ADMIN),
-    validateRequest(PlanValidation.createPlan),
-    PlanController.createPlan
+	"/",
+	auth(Role.SUPER_ADMIN),
+	validateRequest(PlanValidation.createPlan),
+	PlanController.createPlan,
 );
 
-router.get(
-    "/plans",
-    PlanController.getAllPlans
-);
+router.get("/plans", PlanController.getAllPlans);
 
 router.get(
-    "/:planId",
-    validateRequest(PlanValidation.getSinglePlan),
-    PlanController.getSinglePlan
+	"/:planId",
+	validateRequest(PlanValidation.getSinglePlan),
+	PlanController.getSinglePlan,
 );
 
 router.patch(
-    "/:planId",
-    auth(Role.SUPER_ADMIN),
-    validateRequest(PlanValidation.updatePlan),
-    PlanController.updatePlan
+	"/:planId",
+	auth(Role.SUPER_ADMIN),
+	validateRequest(PlanValidation.updatePlan),
+	PlanController.updatePlan,
 );
 
 router.delete(
-    "/:planId",
-    auth(Role.SUPER_ADMIN),
-    validateRequest(PlanValidation.deletePlan),
-    PlanController.deletePlan
+	"/:planId",
+	auth(Role.SUPER_ADMIN),
+	validateRequest(PlanValidation.deletePlan),
+	PlanController.deletePlan,
 );
-
-
 
 export const PlanManagementRoute = router;

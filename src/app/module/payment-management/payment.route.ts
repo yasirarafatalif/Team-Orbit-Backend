@@ -7,71 +7,49 @@ import { Role } from "../../../generated/prisma/enums";
 
 const router = Router();
 
-
 // payment init
 router.post(
-    "/:subscriptionId",
-    auth(
-        Role.ORGANIZATION_OWNER
-    ),
-    validateRequest(PaymentValidation.createPayment),
-    PaymentController.initPayment
+	"/:subscriptionId",
+	auth(Role.ORGANIZATION_OWNER),
+	validateRequest(PaymentValidation.createPayment),
+	PaymentController.initPayment,
 );
 // Payment Details
 router.get(
-    "/:paymentId",
-    auth(
-        Role.ORGANIZATION_ADMIN,
-        Role.SUPER_ADMIN,
-        Role.ORGANIZATION_OWNER
-    ),
-    validateRequest(PaymentValidation.getPaymentDetails),
-    PaymentController.getPaymentDetails
+	"/:paymentId",
+	auth(Role.ORGANIZATION_ADMIN, Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+	validateRequest(PaymentValidation.getPaymentDetails),
+	PaymentController.getPaymentDetails,
 );
 
 // Get Organization Payment History
 router.get(
-    "/organizations/:organizationId",
-    auth(
-        Role.ORGANIZATION_ADMIN,
-        Role.SUPER_ADMIN,
-        Role.ORGANIZATION_OWNER
-    ),
-    validateRequest(PaymentValidation.getPaymentHistory),
-    PaymentController.getPaymentHistory
+	"/organizations/:organizationId",
+	auth(Role.ORGANIZATION_ADMIN, Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+	validateRequest(PaymentValidation.getPaymentHistory),
+	PaymentController.getPaymentHistory,
 );
 
 router.post(
-    "/sslcommerz/success",
-    auth(
-        Role.SUPER_ADMIN,
-        Role.ORGANIZATION_OWNER
-    ),
-    PaymentController.successPayment
+	"/sslcommerz/success",
+	auth(Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+	PaymentController.successPayment,
 );
 router.post(
-    "/sslcommerz/fail",
-    auth(
-        Role.SUPER_ADMIN,
-        Role.ORGANIZATION_OWNER
-    ),
-    PaymentController.failPayment
+	"/sslcommerz/fail",
+	auth(Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+	PaymentController.failPayment,
 );
 
 router.post(
-    "/sslcommerz/cancel",
-    auth(
-        
-        Role.SUPER_ADMIN,
-        Role.ORGANIZATION_OWNER
-    ),
-    PaymentController.cancelPayment
+	"/sslcommerz/cancel",
+	auth(Role.SUPER_ADMIN, Role.ORGANIZATION_OWNER),
+	PaymentController.cancelPayment,
 );
 
 // router.post(
 //     "/sslcommerz/ipn",
 //     PaymentController.ipnPayment
 // );
-
 
 export const PaymentRoute = router;

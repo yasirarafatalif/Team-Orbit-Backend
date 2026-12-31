@@ -1,49 +1,48 @@
 import httpStatus from "http-status";
-import { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { UserServices } from "./user.service";
 import { AppError } from "../../utils/AppError";
 
 const uploadProfileImage = catchAsync(async (req: Request, res: Response) => {
-    if (!req.file) {
-        throw new AppError(httpStatus.BAD_REQUEST, "File not found.");
-    }
-    const userId = req.user?.userId;
-    const result = await UserServices.uploadProfileImage(
-        req.file?.buffer,
-        userId!,
-    );
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "Image Upload Successfully",
-        data: result,
-    });
+	if (!req.file) {
+		throw new AppError(httpStatus.BAD_REQUEST, "File not found.");
+	}
+	const userId = req.user?.userId;
+	const result = await UserServices.uploadProfileImage(
+		req.file?.buffer,
+		userId!,
+	);
+	sendResponse(res, {
+		statusCode: httpStatus.OK,
+		success: true,
+		message: "Image Upload Successfully",
+		data: result,
+	});
 });
 
 // update profile
 
 const updateProfile = catchAsync(async (req: Request, res: Response) => {
+	const userId = req?.user?.userId;
+	const payload = req?.body;
+	console.log(payload);
+	if (payload === undefined || Object.keys(payload).length === 0) {
+		throw new AppError(httpStatus.BAD_REQUEST, "Payload is Required.");
+	}
 
-    const userId = req?.user?.userId;
-    const payload = req?.body;
-    console.log(payload)
-    if (payload === undefined || Object.keys(payload).length === 0) {
-        throw new AppError(httpStatus.BAD_REQUEST, "Payload is Required.");
-    }
+	const result = await UserServices.updateProfile(userId as string, payload);
 
-    const result = await UserServices.updateProfile(userId as string, payload);
-
-    sendResponse(res, {
-        statusCode: httpStatus.OK,
-        success: true,
-        message: "Profile Update Successfully",
-        data: result,
-    });
+	sendResponse(res, {
+		statusCode: httpStatus.OK,
+		success: true,
+		message: "Profile Update Successfully",
+		data: result,
+	});
 });
 
 export const UserController = {
-    uploadProfileImage,
-    updateProfile,
+	uploadProfileImage,
+	updateProfile,
 };

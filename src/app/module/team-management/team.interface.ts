@@ -1,35 +1,35 @@
-import { TeamMemberStatus, TeamRole } from "../../../generated/prisma/enums";
+import type { TeamMemberStatus, TeamRole } from "../../../generated/prisma/enums";
 
 export interface ICreateTeam {
-    name: string;
-    description: string;
+	name: string;
+	description: string;
 }
 
 export interface ICreateTeamParams {
-    organizationId: string;
+	organizationId: string;
 }
 
 export interface ITeamQuery {
-    page?: string;
-    limit?: string;
-    searchTerm?: string;
-    sortBy?: "name" | "createdAt";
-    sortOrder?: "asc" | "desc";
+	page?: string;
+	limit?: string;
+	searchTerm?: string;
+	sortBy?: "name" | "createdAt";
+	sortOrder?: "asc" | "desc";
 }
 
 export interface ITeamMemberQuery {
-    page?: string;
-    limit?: string;
-    searchTerm?: string;
-    teamRole?: TeamRole;
-    sortOrder?: "asc" | "desc";
+	page?: string;
+	limit?: string;
+	searchTerm?: string;
+	teamRole?: TeamRole;
+	sortOrder?: "asc" | "desc";
 }
 
 export interface IAddTeamMember {
-    userId: string;
+	userId: string;
 }
 
 export interface IUpdateTeamMember {
-    teamRole?: TeamRole;
-    status?: TeamMemberStatus;
+	teamRole?: TeamRole;
+	status?: TeamMemberStatus;
 }

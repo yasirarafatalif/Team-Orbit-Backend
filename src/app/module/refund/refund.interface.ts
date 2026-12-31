@@ -1,4 +1,4 @@
 export interface ICreateRefundPayload {
-    amount: number;
-    reason: string;
+	amount: number;
+	reason: string;
 }

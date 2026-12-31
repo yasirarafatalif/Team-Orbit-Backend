@@ -9,18 +9,31 @@ import { validateRequest } from "../../middleware/validation";
 const router = Router();
 
 router.patch(
-  "/profile-image",
-  auth(Role.GUEST, Role.SUPER_ADMIN, Role.MANAGER, Role.MEMBER, Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER),
-  upload.single("profileImage"),
-  UserController.uploadProfileImage,
+	"/profile-image",
+	auth(
+		Role.GUEST,
+		Role.SUPER_ADMIN,
+		Role.MANAGER,
+		Role.MEMBER,
+		Role.ORGANIZATION_ADMIN,
+		Role.ORGANIZATION_OWNER,
+	),
+	upload.single("profileImage"),
+	UserController.uploadProfileImage,
 );
 
 router.patch(
-  "/update-profile",
-  auth(Role.GUEST, Role.SUPER_ADMIN, Role.MANAGER, Role.MEMBER, Role.ORGANIZATION_ADMIN, Role.ORGANIZATION_OWNER),
-  validateRequest(UserValidations.UpdateUserProfileZodSchema),
-  UserController.updateProfile
+	"/update-profile",
+	auth(
+		Role.GUEST,
+		Role.SUPER_ADMIN,
+		Role.MANAGER,
+		Role.MEMBER,
+		Role.ORGANIZATION_ADMIN,
+		Role.ORGANIZATION_OWNER,
+	),
+	validateRequest(UserValidations.UpdateUserProfileZodSchema),
+	UserController.updateProfile,
 );
-
 
 export const UserRoutes = router;

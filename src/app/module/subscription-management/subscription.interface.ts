@@ -1,9 +1,7 @@
-
 export interface ICreateSubscription {
-    planId: string;
+	planId: string;
 }
 
 export interface IGetCurrentSubscriptionParams {
-    organizationId: string;
+	organizationId: string;
 }
-
