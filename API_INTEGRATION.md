@@ -1,576 +1,933 @@
 # TeamOrbit Backend — API Integration Documentation
 
-> **Purpose:** Central reference for integrating the TeamOrbit backend APIs with a frontend application.
+> **Purpose:** Central API reference for integrating the TeamOrbit backend with frontend applications.
 >
-> **Documentation status:** Route-level documentation based on the Express route files supplied for Authentication, Organization, Super Admin, Project, Task Management, Team, and User modules.
+> **Documentation Scope:** This document is based on the latest Express route definitions supplied for all documented modules.
 >
-> **Important scope note:** The route files identify endpoints, middleware, validation schemas, controller handlers, and route-level role restrictions. Controller and service source code was not supplied with these routes, so internal service logic, exact request/response payloads, database queries, and error messages are not assumed here. Those details should be added after reviewing the corresponding controller, service, and validation files.
+> **Important:** Request payloads, response structures, database behavior, and detailed business rules must be verified against the corresponding validation, controller, service, and Prisma implementations.
 
 ---
 
-## Table of Contents
+# Table of Contents
 
-1. [Project API Overview](#1-project-api-overview)
-2. [Authentication Module](#2-authentication-module)
-3. [Organization Module](#3-organization-module)
-4. [Super Admin Module](#4-super-admin-module)
-5. [User Management Module](#5-user-management-module)
-6. [Team Management Module](#6-team-management-module)
-7. [Project Management Module](#7-project-management-module)
-8. [Task Management Module](#8-task-management-module)
-9. [Authentication and Validation Notes](#9-authentication-and-validation-notes)
-10. [Route Review Notes](#10-route-review-notes)
-11. [Documented Endpoint Summary](#11-documented-endpoint-summary)
+1. Project API Overview
+2. Authentication Module
+3. Organization Module
+4. Organization Member Module
+5. Super Admin Module
+6. User Management Module
+7. Team Management Module
+8. Project Management Module
+9. Task Management Module
+10. Plan Management Module
+11. Subscription Module
+12. Payment Module
+13. Refund Module
+14. Invoice Module
+15. Authentication and Authorization
+16. File Upload Configuration
+17. Route Review and Security Notes
+18. Documented Endpoint Summary
+19. Documentation Completion Status
 
 ---
 
 # 1. Project API Overview
 
-TeamOrbit is organized into separate Express modules. Each module exposes routes through its own router and delegates request handling to controller methods.
+## 1.1 Project Overview
 
-## 1.1 API Base URLs
+TeamOrbit is a multi-tenant project management SaaS backend built with modular architecture.
 
-The following base paths are based on the application route mounts previously provided for this project.
+The backend provides authentication, organization management, team collaboration, project management, task management, subscription billing, payment processing, refunds, invoices, and platform administration.
+
+## 1.2 Technology Stack
+
+| Component | Technology |
+|---|---|
+| Runtime | Node.js |
+| Language | TypeScript |
+| Backend Framework | Express.js |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| Authentication | JWT |
+| Validation | Zod |
+| File Upload | Multer |
+| Image Storage | Cloudinary |
+| Payment Gateway | SSLCommerz |
+| Cache | Redis |
+| Real-time Communication | Socket.IO |
+
+## 1.3 API Base URLs
+
+The following paths must be combined with the actual Express application mount paths.
 
 | Module | Base URL |
 |---|---|
 | Authentication | `/api/v1/auth` |
 | Organization | `/api/v1/organization-requests` |
-| Super Admin | `/api/v1/super_admin` |
-| User Management | `/api/v1/user` |
-| Team Management | `/api/v1/team` |
+| Organization Member | `/api/v1/organization-members` |
+| Super Admin | `/api/v1/admin` |
+| User Management | `/api/v1/users` |
+| Team Management | `/api/v1/teams` |
 | Project Management | `/api/v1/projects` |
-| Task Management | `/api/v1/task-management` |
+| Task Management | `/api/v1/tasks` |
+| Plan Management | `/api/v1/plans` |
+| Subscription | `/api/v1/billing/subscriptions` |
+| Payment | `/api/v1/billing/payments` |
+| Refund | `/api/v1/billing/refunds` |
+| Invoice | `/api/v1/billing/invoices` |
 
-> Replace `{{BASE_URL}}` in the examples below with the deployed backend URL, for example your local development server or production API domain.
+**Note:** Module mount paths other than those explicitly established in the supplied application configuration are provisional. Verify them against `app.ts`.
 
-## 1.2 Request Lifecycle
+## 1.4 Request Lifecycle
 
-| Sequence | Layer | Responsibility |
+| Step | Layer | Responsibility |
 |---:|---|---|
-| 1 | Client / Frontend | Sends an HTTP request to an API endpoint. |
-| 2 | Express Router | Matches the HTTP method and route path. |
-| 3 | Authentication Middleware | Verifies the authenticated user and, where configured, checks the user's global role. |
-| 4 | Upload Middleware | Processes uploaded files on routes configured with Multer. |
-| 5 | Validation Middleware | Validates request data using the assigned validation schema. |
-| 6 | Controller | Receives the request and coordinates the response. |
-| 7 | Service | Executes application business logic, where used by the controller. |
-| 8 | Prisma ORM | Performs database operations, where used by the service. |
-| 9 | PostgreSQL | Persists and retrieves application data. |
-| 10 | Response | Returns the result to the client. |
+| 1 | Frontend | Sends an HTTP request |
+| 2 | Express Router | Matches the endpoint |
+| 3 | Authentication Middleware | Verifies the authenticated user |
+| 4 | Authorization | Checks configured global roles |
+| 5 | Upload Middleware | Processes uploaded files when configured |
+| 6 | Validation Middleware | Validates request data |
+| 7 | Controller | Handles the request |
+| 8 | Service | Executes business logic |
+| 9 | Prisma ORM | Executes database operations |
+| 10 | PostgreSQL | Stores or retrieves data |
+| 11 | Response | Returns the result |
+
+## 1.5 Global Roles
+
+| Role | Description |
+|---|---|
+| `SUPER_ADMIN` | Platform-level administrator |
+| `GUEST` | Guest or unassigned user |
+| `MEMBER` | Organization member |
+| `MANAGER` | Team or project manager |
+| `ORGANIZATION_ADMIN` | Organization administrator |
+| `ORGANIZATION_OWNER` | Organization owner |
+
+Organization membership roles and global user roles should be distinguished when implementing resource-level authorization.
 
 ---
 
 # 2. Authentication Module
 
-## 2.1 Module Overview
+**Base URL:** `/api/v1/auth`
 
-| Property | Details |
+**Controller:** `AuthController`
+
+**Validation:** `AuthValidation`
+
+## 2.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/register` | `registerUser` | Public |
+| 2 | POST | `/login` | `loginUser` | Public |
+| 3 | PATCH | `/change-password` | `changePassword` | Required |
+| 4 | POST | `/verify-email` | `verifyUser` | Public |
+| 5 | POST | `/forget-password` | `forgetPassword` | Public |
+| 6 | POST | `/reset-password` | `resetPassword` | Public |
+| 7 | GET | `/me` | `getMe` | Required |
+| 8 | POST | `/google` | `googleLogIn` | Public |
+| 9 | POST | `/refresh-token` | `refreshToken` | Public |
+
+## 2.2 Validation Mapping
+
+| Endpoint | Validation Schema |
 |---|---|
-| Module | Authentication |
-| Base URL | `/api/v1/auth` |
-| Controller | `AuthController` |
-| Validation | `AuthValidation` |
-| Purpose | User registration, login, password management, email verification, Google login, current-user retrieval, and token refresh. |
+| Register | `UserRegistrationsZodSchema` |
+| Login | `UserLoginZodSchema` |
+| Change Password | `ChangePasswordZodSchema` |
+| Verify Email | `EmailVerificationsZodSchema` |
+| Forgot Password | `ForgotPasswordZodSchema` |
+| Reset Password | `ResetPasswordZodSchema` |
+| Google Login | `GoogleLoginZodSchema` |
+| Refresh Token | `RefreshTokenZodSchema` |
 
-## 2.2 Endpoint Mapping
+## 2.3 Endpoint Responsibilities
 
-| # | Method | Endpoint | Controller Handler | Validation | Route Authentication |
-|---:|---|---|---|---|---|
-| 1 | POST | `/register` | `registerUser` | `UserRegistrationsZodSchema` | Public |
-| 2 | POST | `/login` | `loginUser` | `UserLoginZodSchema` | Public |
-| 3 | PATCH | `/change-password` | `changePassword` | `ChangePasswordZodSchema` | Required |
-| 4 | POST | `/verify-email` | `verifyUser` | `EmailVerificationsZodSchema` | Public |
-| 5 | POST | `/forget-password` | `forgetPassword` | `ForgotPasswordZodSchema` | Public |
-| 6 | POST | `/reset-password` | `resetPassword` | `ResetPasswordZodSchema` | Public |
-| 7 | GET | `/me` | `getMe` | No route validation configured | Required |
-| 8 | POST | `/google` | `googleLogIn` | `GoogleLoginZodSchema` | Public |
-| 9 | POST | `/refresh-token` | `refreshToken` | `RefreshTokenZodSchema` | Public |
-
-## 2.3 Endpoint Details
-
-### 2.3.1 Register User
-
-| Property | Details |
+| Endpoint | Responsibility |
 |---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/register` |
-| Controller | `AuthController.registerUser` |
-| Validation | `AuthValidation.UserRegistrationsZodSchema` |
-| Authentication | Not required |
-| Purpose | Accepts a user registration request. |
-
-### 2.3.2 Login User
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/login` |
-| Controller | `AuthController.loginUser` |
-| Validation | `AuthValidation.UserLoginZodSchema` |
-| Authentication | Not required |
-| Purpose | Accepts a user login request. |
-
-### 2.3.3 Change Password
-
-| Property | Details |
-|---|---|
-| Method | `PATCH` |
-| Full Endpoint | `/api/v1/auth/change-password` |
-| Controller | `AuthController.changePassword` |
-| Validation | `AuthValidation.ChangePasswordZodSchema` |
-| Authentication | Required |
-| Allowed Global Roles | `GUEST`, `SUPER_ADMIN`, `MANAGER`, `MEMBER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER` |
-| Purpose | Allows an authenticated user to submit a password-change request. |
-
-### 2.3.4 Verify Email
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/verify-email` |
-| Controller | `AuthController.verifyUser` |
-| Validation | `AuthValidation.EmailVerificationsZodSchema` |
-| Authentication | Not required |
-| Purpose | Accepts an email-verification request. |
-
-### 2.3.5 Forgot Password
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/forget-password` |
-| Controller | `AuthController.forgetPassword` |
-| Validation | `AuthValidation.ForgotPasswordZodSchema` |
-| Authentication | Not required |
-| Purpose | Starts the password-recovery request flow. |
-
-### 2.3.6 Reset Password
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/reset-password` |
-| Controller | `AuthController.resetPassword` |
-| Validation | `AuthValidation.ResetPasswordZodSchema` |
-| Authentication | Not required |
-| Purpose | Accepts a password-reset request. |
-
-### 2.3.7 Get Current User
-
-| Property | Details |
-|---|---|
-| Method | `GET` |
-| Full Endpoint | `/api/v1/auth/me` |
-| Controller | `AuthController.getMe` |
-| Validation | No route validation configured |
-| Authentication | Required |
-| Allowed Global Roles | `GUEST`, `SUPER_ADMIN`, `MANAGER`, `MEMBER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER` |
-| Purpose | Retrieves the currently authenticated user's information. |
-
-### 2.3.8 Google Login
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/google` |
-| Controller | `AuthController.googleLogIn` |
-| Validation | `AuthValidation.GoogleLoginZodSchema` |
-| Authentication | Not required |
-| Purpose | Accepts a Google authentication request. |
-
-### 2.3.9 Refresh Token
-
-| Property | Details |
-|---|---|
-| Method | `POST` |
-| Full Endpoint | `/api/v1/auth/refresh-token` |
-| Controller | `AuthController.refreshToken` |
-| Validation | `AuthValidation.RefreshTokenZodSchema` |
-| Authentication | Not required at the route middleware level |
-| Purpose | Accepts a refresh-token request. |
+| Register | Accepts user registration requests |
+| Login | Authenticates users |
+| Change Password | Processes authenticated password changes |
+| Verify Email | Processes email verification |
+| Forgot Password | Initiates password recovery |
+| Reset Password | Processes password reset |
+| Me | Retrieves authenticated user information |
+| Google Login | Processes Google authentication |
+| Refresh Token | Processes access-token refresh requests |
 
 ---
 
 # 3. Organization Module
 
-## 3.1 Module Overview
+**Base URL:** `/api/v1/organization-requests`
 
-| Property | Details |
+**Controller:** `OrganizationController`
+
+**Validation:** `OrganizationValidations`
+
+## 3.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/` | `applyForOrganization` | GUEST, SUPER_ADMIN, ORGANIZATION_OWNER |
+| 2 | GET | `/public` | `getPublicOrganizations` | Public |
+| 3 | GET | `/public/:organizationId` | `getPublicOrganizationDetails` | Public |
+| 4 | POST | `/create-organizations` | `createOrganization` | ORGANIZATION_OWNER, SUPER_ADMIN |
+| 5 | GET | `/my-requests` | `getMyOrganizationRequests` | GUEST, ORGANIZATION_OWNER, SUPER_ADMIN |
+| 6 | GET | `/my-organizations` | `getMyOrganizations` | OWNER, ADMIN, MANAGER, MEMBER |
+| 7 | GET | `/my-organizations/:organizationId` | `getSingleOrganization` | OWNER, ADMIN, MANAGER, MEMBER |
+| 8 | GET | `/:organizationId/members` | `getOrganizationMembers` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 9 | GET | `/:organizationId/members/:memberId` | `getSingleOrganizationMember` | MEMBER, MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 10 | GET | `/:organizationId/invitations` | `getOrganizationInvitations` | OWNER, ADMIN, MANAGER, MEMBER |
+| 11 | GET | `/:organizationId/invitations/:invitationId` | `getSingleOrganizationInvitation` | OWNER, ADMIN, MANAGER, MEMBER, SUPER_ADMIN |
+| 12 | PATCH | `/:organizationId` | `updateOrganization` | OWNER, ADMIN |
+| 13 | PATCH | `/:organizationId/status` | `updateOrganizationStatus` | SUPER_ADMIN |
+| 14 | DELETE | `/:organizationId` | `deleteOrganization` | OWNER, SUPER_ADMIN |
+
+## 3.2 Validation Mapping
+
+| Endpoint | Validation |
 |---|---|
-| Module | Organization |
-| Base URL | `/api/v1/organization-requests` |
-| Controller | `OrganizationController` |
-| Validation | `OrganizationValidations` |
-| Upload Middleware | Multer (`upload.single`) on organization application and creation routes |
-| Purpose | Organization applications, organization creation, organization retrieval, member management, and invitation management. |
-
-## 3.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Route Authentication / Access |
-|---:|---|---|---|---|---|
-| 1 | GET | `/super_admin` | `getAllOrganizationRequests` | `getAllOrganizationRequestsSchema` | `SUPER_ADMIN` |
-| 2 | POST | `/apply-for-organization` | `applyForOrganization` | `ApplyOrganizationZodSchema` | `GUEST`, `SUPER_ADMIN`, `ORGANIZATION_OWNER` |
-| 3 | POST | `/create-organizations` | `createOrganization` | `CreateOrganizationZodSchema` | `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 4 | PATCH | `/:requestId/review` | `reviewOrganizationRequest` | `reviewOrganizationRequestSchema` | `SUPER_ADMIN` |
-| 5 | GET | `/my-organizations` | `getMyOrganizations` | No route validation configured | `ORGANIZATION_OWNER`, `ORGANIZATION_ADMIN`, `MANAGER`, `MEMBER` |
-| 6 | GET | `/my-organizations/:organizationId` | `getSingleOrganization` | No route validation configured | `ORGANIZATION_OWNER`, `ORGANIZATION_ADMIN`, `MANAGER`, `MEMBER`, `SUPER_ADMIN` |
-| 7 | GET | `/organizations/:organizationId/members` | `getOrganizationMembers` | `getOrganizationMembersSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 8 | GET | `/organizations/:organizationId/members/:memberId` | `getSingleOrganizationMember` | `getSingleOrganizationMemberSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 9 | PATCH | `/organizations/:organizationId/members/:memberId` | `updateOrganizationMemberStatus` | `updateOrganizationMemberSchema` | `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 10 | GET | `/:organizationId/my-invitations` | `getOrganizationInvitations` | `getOrganizationInvitationsSchema` | `ORGANIZATION_OWNER`, `ORGANIZATION_ADMIN`, `MANAGER`, `MEMBER` |
-| 11 | POST | `/organizations/:organizationId/invitations` | `createOrganizationInvitation` | `createOrganizationInvitationSchema` | `ORGANIZATION_OWNER`, `ORGANIZATION_ADMIN` |
-| 12 | GET | `/:organizationId/my-invitations/:invitationId` | `getSingleOrganizationInvitation` | `getSingleOrganizationInvitationSchema` | Authenticated (`auth()`) |
-| 13 | PATCH | `/:organizationId/invitations/:invitationId/respond` | `respondOrganizationInvitation` | `respondOrganizationInvitationSchema` | Authenticated (`auth()`) |
-| 14 | PATCH | `/:organizationId` | No handler configured | Commented out | `ORGANIZATION_OWNER`, `ORGANIZATION_ADMIN` |
-| 15 | PATCH | `/:organizationId/status` | No handler configured | Commented out | `SUPER_ADMIN` |
-| 16 | DELETE | `/:organizationId` | No handler configured | Not configured | `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 17 | GET | `/` | No handler configured | Not configured | `SUPER_ADMIN` |
+| Apply Organization | `ApplyOrganizationZodSchema` |
+| Public Organizations | `getPublicOrganizationsSchema` |
+| Public Organization Details | `getPublicOrganizationDetailsSchema` |
+| Create Organization | `CreateOrganizationZodSchema` |
+| Get Organization Members | `getOrganizationMembersSchema` |
+| Get Single Member | `getSingleOrganizationMemberSchema` |
+| Get Organization Invitations | `getOrganizationInvitationsSchema` |
+| Get Single Invitation | `getSingleOrganizationInvitationSchema` |
+| Update Organization | `UpdateOrganizationZodSchema` |
+| Update Organization Status | `updateOrganizationStatusSchema` |
+| Delete Organization | `DeleteOrganizationZodSchema` |
 
 ## 3.3 Endpoint Responsibilities
 
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Get All Organization Requests | Retrieves organization applications for Super Admin review. |
-| 2 | Apply for Organization | Submits an organization application. Uses a single uploaded file field named `OrganizationFile`. |
-| 3 | Create Organization | Accepts an organization creation request. Uses a single uploaded file field named `OrganizationImage`. |
-| 4 | Review Organization Request | Processes a review request for a specific organization application. |
-| 5 | Get My Organizations | Retrieves organizations associated with the authenticated user. |
-| 6 | Get Single Organization | Retrieves a specific organization associated with the requested organization ID. |
-| 7 | Get Organization Members | Retrieves members of a specified organization. |
-| 8 | Get Single Organization Member | Retrieves one member record from a specified organization. |
-| 9 | Update Organization Member | Handles an update to a member's status and/or role, according to the validation and controller implementation. |
-| 10 | Get Organization Invitations | Retrieves invitations associated with an organization and the authenticated user, according to service logic. |
-| 11 | Create Organization Invitation | Creates an invitation for a specified organization. |
-| 12 | Get Single Organization Invitation | Retrieves a specific invitation. |
-| 13 | Respond to Organization Invitation | Accepts or declines an invitation response request, according to service logic. |
-| 14 | Update Organization | Route exists, but controller and validation are currently commented out. |
-| 15 | Update Organization Status | Route exists, but controller and validation are currently commented out. |
-| 16 | Delete Organization | Route exists, but controller is currently commented out. |
-| 17 | Get All Organizations | Route exists, but controller is currently commented out. |
-
-## 3.4 File Upload Routes
-
-| Endpoint | HTTP Method | Multer Configuration | Form Field |
-|---|---|---|---|
-| `/apply-for-organization` | POST | `upload.single("OrganizationFile")` | `OrganizationFile` |
-| `/create-organizations` | POST | `upload.single("OrganizationImage")` | `OrganizationImage` |
-
-> These routes use multipart file upload middleware before request validation and controller execution.
+- Submit organization applications.
+- Retrieve publicly available organizations.
+- Retrieve public organization details.
+- Create organizations.
+- Retrieve the authenticated user's organization applications.
+- Retrieve associated organizations.
+- Retrieve organization details.
+- Manage organization member information.
+- Retrieve organization invitations.
+- Update organization information.
+- Update organization status through Super Admin.
+- Delete organizations.
 
 ---
 
-# 4. Super Admin Module
+# 4. Organization Member Module
 
-## 4.1 Module Overview
+**Base URL:** `/api/v1/organization-member`
 
-| Property | Details |
+**Controller:** `OrganizationMemberController`
+
+**Validation:** `OrganizationMemberValidation`
+
+## 4.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/organizations/:organizationId/invite` | `inviteMember` | ADMIN, OWNER, SUPER_ADMIN |
+| 2 | GET | `/invitations/my-invitations` | `getMyInvitations` | Required |
+| 3 | GET | `/organizations/:organizationId/invitations` | `getOrganizationInvitations` | ADMIN, OWNER, SUPER_ADMIN |
+| 4 | POST | `/invitations/:invitationId/respond` | `respondMemberInvitation` | Required |
+| 5 | DELETE | `/organizations/:organizationId/invitations/:invitationId` | `deleteOrganizationInvitation` | ADMIN, OWNER, SUPER_ADMIN |
+| 6 | PATCH | `/organizations/:organizationId/members/:memberId` | `updateOrganizationMemberStatus` | ADMIN, OWNER, SUPER_ADMIN |
+| 7 | DELETE | `/organizations/:organizationId/members/:memberId` | `removeOrganizationMember` | ADMIN, OWNER, SUPER_ADMIN |
+
+## 4.2 Validation Mapping
+
+| Endpoint | Validation |
 |---|---|
-| Module | Super Admin |
-| Base URL | `/api/v1/super_admin` |
-| Controller | `Super_Admin_Controller` |
-| Validation | `SuperAdminValidation` |
-| Authentication | Required |
-| Access | `SUPER_ADMIN` only |
-| Purpose | Provides platform-level organization administration and organization request review. |
-
-## 4.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Access |
-|---:|---|---|---|---|---|
-| 1 | GET | `/organizations` | `getAllOrganizations` | `getAllOrganizationsSchema` | `SUPER_ADMIN` |
-| 2 | GET | `/organization-requests` | `getAllOrganizationRequests` | `getAllOrganizationRequestsSchema` | `SUPER_ADMIN` |
-| 3 | GET | `/organizations/:organizationId` | `getSingleOrganization` | `getSingleOrganizationSchema` | `SUPER_ADMIN` |
-| 4 | PATCH | `/organizations/:organizationId/status` | `updateOrganizationStatus` | `updateOrganizationStatusSchema` | `SUPER_ADMIN` |
-| 5 | DELETE | `/organizations/:organizationId` | `deleteOrganization` | `deleteOrganizationSchema` | `SUPER_ADMIN` |
-| 6 | GET | `/organizations/:organizationId/members` | `getOrganizationMembers` | `getOrganizationMembersSchema` | `SUPER_ADMIN` |
-| 7 | PATCH | `/organization-requests/review/:requestId` | `reviewOrganizationRequest` | `reviewOrganizationRequestSchema` | `SUPER_ADMIN` |
+| Invite Member | `inviteMember` |
+| Get Organization Invitations | `getOrganizationInvitations` |
+| Respond to Invitation | `respondOrganizationInvitation` |
+| Cancel Invitation | `deleteOrganizationInvitation` |
+| Update Organization Member | `updateOrganizationMemberStatusSchema` |
+| Remove Organization Member | `removeOrganizationMember` |
 
 ## 4.3 Endpoint Responsibilities
 
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Get All Organizations | Retrieves organizations across the platform. |
-| 2 | Get All Organization Requests | Retrieves organization applications awaiting or undergoing review. |
-| 3 | Get Single Organization | Retrieves details for a specific organization. |
-| 4 | Update Organization Status | Changes the status of a specified organization. |
-| 5 | Delete Organization | Handles deletion of a specified organization. |
-| 6 | Get Organization Members | Retrieves members of a specified organization. |
-| 7 | Review Organization Request | Approves or rejects an organization application, according to the review implementation. |
+| Endpoint | Responsibility |
+|---|---|
+| Invite Member | Creates an organization invitation |
+| My Invitations | Retrieves invitations associated with the authenticated user |
+| Organization Invitations | Retrieves invitations for a specified organization |
+| Respond to Invitation | Processes invitation acceptance or rejection |
+| Cancel Invitation | Cancels an organization invitation |
+| Update Member | Updates organization member information, status, or role according to implementation |
+| Remove Member | Removes an organization membership |
 
 ---
 
-# 5. User Management Module
+# 5. Super Admin Module
 
-## 5.1 Module Overview
+**Base URL:** `/api/v1/super_admin`
+
+**Controller:** `Super_Admin_Controller`
+
+**Validation:** `SuperAdminValidation`
+
+**Access:** `SUPER_ADMIN` only.
+
+## 5.1 Organization Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 1 | GET | `/organizations` | `getAllOrganizations` |
+| 2 | GET | `/organization-requests` | `getAllOrganizationRequests` |
+| 3 | GET | `/organizations/:organizationId` | `getSingleOrganization` |
+| 4 | PATCH | `/organizations/:organizationId/status` | `updateOrganizationStatus` |
+| 5 | DELETE | `/organizations/:organizationId` | `deleteOrganization` |
+| 6 | GET | `/organizations/:organizationId/members` | `getOrganizationMembers` |
+| 7 | PATCH | `/organization-requests/:requestId/review` | `reviewOrganizationRequest` |
+
+## 5.2 Dashboard
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 8 | GET | `/dashboard/overview` | `getDashboardOverview` |
+
+## 5.3 User Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 9 | GET | `/users` | `getAllUsers` |
+| 10 | GET | `/users/:userId` | `getSingleUser` |
+| 11 | PATCH | `/users/:userId/status` | `updateUserStatus` |
+| 12 | PATCH | `/users/:userId/role` | `updateUserRole` |
+| 13 | DELETE | `/users/:userId` | `deleteUser` |
+| 14 | GET | `/users/:userId/organizations` | `getUserOrganizations` |
+| 15 | GET | `/users/:userId/payments` | `getUserPayments` |
+| 16 | GET | `/users/:userId/subscriptions` | `getUserSubscriptions` |
+
+## 5.4 Subscription Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 17 | GET | `/subscriptions` | `getAllSubscriptions` |
+| 18 | GET | `/subscriptions/:subscriptionId` | `getSingleSubscription` |
+
+## 5.5 Payment Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 19 | GET | `/payments` | `getAllPayments` |
+| 20 | GET | `/payments/:paymentId` | `getSinglePayment` |
+
+## 5.6 Refund Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 21 | GET | `/refunds` | `getAllRefunds` |
+| 22 | GET | `/refunds/:refundId` | `getSingleRefund` |
+
+## 5.7 Audit Log Management
+
+| # | Method | Endpoint | Controller |
+|---:|---|---|---|
+| 23 | GET | `/audit-logs` | `getAllAuditLogs` |
+| 24 | GET | `/audit-logs/:auditLogId` | `getSingleAuditLog` |
+
+## 5.8 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| All Organizations | `getAllOrganizationsSchema` |
+| Organization Requests | `getAllOrganizationRequestsSchema` |
+| Single Organization | `getSingleOrganizationSchema` |
+| Update Organization Status | `updateOrganizationStatusSchema` |
+| Delete Organization | `deleteOrganizationSchema` |
+| Organization Members | `getOrganizationMembersSchema` |
+| Review Organization Request | `reviewOrganizationRequestSchema` |
+| Single User | `getSingleUserSchema` |
+| Update User Status | `UpdateUserStatusZodSchema` |
+| Update User Role | `updateUserRoleSchema` |
+| Delete User | `deleteUserSchema` |
+| User Organizations | `getUserOrganizationsSchema` |
+| User Payments | `getUserPaymentsSchema` |
+| User Subscriptions | `getUserSubscriptionsSchema` |
+| All Subscriptions | `getAllSubscriptionsSchema` |
+| Single Subscription | `getSingleSubscriptionSchema` |
+| All Payments | `getAllPaymentsSchema` |
+| Single Payment | `getSinglePaymentSchema` |
+| All Refunds | `getAllRefundsSchema` |
+| Single Refund | `getSingleRefundSchema` |
+| All Audit Logs | `getAllAuditLogsSchema` |
+| Single Audit Log | `getSingleAuditLogSchema` |
+
+---
+
+# 6. User Management Module
+
+**Base URL:** `/api/v1/user`
+
+**Controller:** `UserController`
+
+**Validation:** `UserValidations`
+
+## 6.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | PATCH | `/profile-image` | `uploadProfileImage` | Authenticated roles |
+| 2 | PATCH | `/update-profile` | `updateProfile` | Authenticated roles |
+
+## 6.2 Validation
+
+| Endpoint | Validation |
+|---|---|
+| Profile Image | Multer upload middleware |
+| Update Profile | `UpdateUserProfileZodSchema` |
+
+## 6.3 Profile Image Upload
 
 | Property | Details |
 |---|---|
-| Module | User Management |
-| Base URL | `/api/v1/user` |
-| Controller | `UserController` |
-| Validation | `UserValidations` |
-| Upload Middleware | Multer on profile-image route |
-| Purpose | Manages user profile information, profile image uploads, and Super Admin user administration. |
-
-## 5.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Access |
-|---:|---|---|---|---|---|
-| 1 | PATCH | `/profile-image` | `uploadProfileImage` | Multer upload; no Zod validation configured | `GUEST`, `SUPER_ADMIN`, `MANAGER`, `MEMBER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER` |
-| 2 | PATCH | `/update-profile` | `updateProfile` | `UpdateUserProfileZodSchema` | `GUEST`, `SUPER_ADMIN`, `MANAGER`, `MEMBER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER` |
-| 3 | GET | `/` | `getAllUsers` | No route validation configured | `SUPER_ADMIN` |
-| 4 | GET | `/:userId` | `getSingleUser` | No route validation configured | `SUPER_ADMIN` |
-| 5 | PATCH | `/:userId/status` | `updateUserStatus` | `UpdateUserStatusZodSchema` | `SUPER_ADMIN` |
-
-## 5.3 Endpoint Responsibilities
-
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Upload Profile Image | Accepts a profile image upload for the authenticated user. |
-| 2 | Update Profile | Accepts updates to the authenticated user's profile. |
-| 3 | Get All Users | Retrieves users for Super Admin administration. |
-| 4 | Get Single User | Retrieves a specific user's information. |
-| 5 | Update User Status | Updates the status of a specified user through the Super Admin route. |
-
-## 5.4 Profile Image Upload
-
-| Property | Details |
-|---|---|
+| HTTP Method | PATCH |
 | Endpoint | `/api/v1/user/profile-image` |
-| Method | `PATCH` |
 | Middleware | `upload.single("profileImage")` |
 | Multipart Field | `profileImage` |
 | Controller | `UserController.uploadProfileImage` |
 
 ---
 
-# 6. Team Management Module
+# 7. Team Management Module
 
-## 6.1 Module Overview
+**Base URL:** `/api/v1/team`
 
-| Property | Details |
+**Controller:** `TeamController`
+
+**Validation:** `TeamValidation`
+
+## 7.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/organizations/:organizationId/create-team` | `createTeam` | ADMIN, OWNER |
+| 2 | GET | `/organizations/:organizationId/teams` | `getAllTeams` | ADMIN, OWNER, MANAGER, MEMBER |
+| 3 | GET | `/:teamId` | `getTeamDetails` | ADMIN, OWNER, MANAGER, MEMBER |
+| 4 | GET | `/:teamId/members` | `getTeamMembers` | ADMIN, OWNER, MANAGER, MEMBER |
+| 5 | POST | `/:teamId/members` | `addTeamMember` | ADMIN, OWNER, MANAGER |
+| 6 | PATCH | `/:teamId/members/:memberId` | `updateTeamMember` | ADMIN, OWNER, MANAGER |
+| 7 | DELETE | `/:teamId` | `deleteTeam` | ADMIN, OWNER, SUPER_ADMIN |
+| 8 | DELETE | `/:teamId/members/:memberId` | `removeTeamMember` | ADMIN, OWNER, SUPER_ADMIN |
+| 9 | GET | `/:teamId/overview` | `getTeamOverview` | ADMIN, OWNER, MANAGER, MEMBER |
+
+## 7.2 Validation Mapping
+
+| Endpoint | Validation |
 |---|---|
-| Module | Team Management |
-| Base URL | `/api/v1/team` |
-| Controller | `TeamController` |
-| Validation | `TeamValidation` |
-| Purpose | Manages organization teams, team membership, member roles, team deletion, and team overview information. |
-
-## 6.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Route Authentication / Access |
-|---:|---|---|---|---|---|
-| 1 | POST | `/organizations/:organizationId/create-team` | `createTeam` | `createTeamSchema` | `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER` |
-| 2 | GET | `/organizations/:organizationId/teams` | `getAllTeams` | `getAllTeamsSchema` | Authenticated |
-| 3 | GET | `/:teamId` | `getTeamDetails` | `getTeamDetailsSchema` | Authenticated |
-| 4 | GET | `/:teamId/members` | `getTeamMembers` | `getTeamMembersSchema` | Authenticated |
-| 5 | POST | `/:teamId/members` | `addTeamMember` | `addTeamMemberSchema` | Authenticated |
-| 6 | PATCH | `/:teamId/members/:memberId` | `updateTeamMember` | `updateTeamMemberSchema` | Authenticated |
-| 7 | DELETE | `/:teamId` | `deleteTeam` | `deleteTeamValidationSchema` | `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 8 | DELETE | `/:teamId/members/:memberId` | `removeTeamMember` | `removeTeamMemberValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 9 | GET | `/:teamId/overview` | `getTeamOverview` | `getTeamOverviewValidationSchema` | Authenticated |
-
-## 6.3 Endpoint Responsibilities
-
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Create Team | Creates a team within a specified organization. |
-| 2 | Get All Teams | Retrieves teams belonging to an organization. |
-| 3 | Get Team Details | Retrieves information about a specific team. |
-| 4 | Get Team Members | Retrieves members belonging to a team. |
-| 5 | Add Team Member | Adds a member to a team. |
-| 6 | Update Team Member | Updates a team member record. Exact editable fields depend on the validation and service implementation. |
-| 7 | Delete Team | Handles team deletion. The supplied route alone does not establish the deletion strategy; confirm it in the service implementation. |
-| 8 | Remove Team Member | Removes a member's team membership. |
-| 9 | Get Team Overview | Retrieves a combined overview of a team. Exact statistics and included relations depend on the service implementation. |
-
----
-
-# 7. Project Management Module
-
-## 7.1 Module Overview
-
-| Property | Details |
-|---|---|
-| Module | Project Management |
-| Base URL | `/api/v1/projects` |
-| Controller | `ProjectController` |
-| Validation | `ProjectValidation` |
-| Purpose | Manages organization projects, project details, team assignments, project overview, and project statistics. |
-
-## 7.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Route Authentication / Access |
-|---:|---|---|---|---|---|
-| 1 | GET | `/:projectId` | `getSingleProject` | `getSingleProjectValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN`, `MEMBER` |
-| 2 | PATCH | `/:projectId` | `updateProject` | `updateProjectValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 3 | POST | `/:projectId/teams` | `assignTeamToProject` | `assignTeamValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 4 | GET | `/:projectId/teams` | `getProjectTeams` | `getProjectTeamsValidationSchema` | Authenticated (`auth()` with no role arguments) |
-| 5 | GET | `/:projectId/teams/:teamId` | `getSingleProjectTeam` | `getSingleProjectTeamValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 6 | POST | `/:organizationId/projects` | `createProject` | `createProjectValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 7 | GET | `/:organizationId/projects` | `getAllProjects` | `getAllProjectsValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN`, `MEMBER` |
-| 8 | DELETE | `/:projectId` | `deleteProject` | `deleteProjectValidationSchema` | `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 9 | GET | `/:projectId/overview` | `getProjectOverview` | `getProjectOverviewValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN`, `MEMBER` |
-| 10 | GET | `/:projectId/statistics` | `getProjectStatistics` | `getProjectStatisticsValidationSchema` | Authenticated (`auth()` with no role arguments) |
+| Create Team | `createTeamSchema` |
+| Get All Teams | `getAllTeamsSchema` |
+| Team Details | `getTeamDetailsSchema` |
+| Team Members | `getTeamMembersSchema` |
+| Add Team Member | `addTeamMemberSchema` |
+| Update Team Member | `updateTeamMemberSchema` |
+| Delete Team | `deleteTeamValidationSchema` |
+| Remove Team Member | `removeTeamMemberValidationSchema` |
+| Team Overview | `getTeamOverviewValidationSchema` |
 
 ## 7.3 Endpoint Responsibilities
 
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Get Single Project | Retrieves a specific project's information. |
-| 2 | Update Project | Updates a specified project. |
-| 3 | Assign Team to Project | Assigns a team to a project. |
-| 4 | Get Project Teams | Retrieves teams assigned to a project. |
-| 5 | Get Single Project Team | Retrieves a specific team assignment for a project. |
-| 6 | Create Project | Creates a project under a specified organization. |
-| 7 | Get All Projects | Retrieves projects belonging to an organization. |
-| 8 | Delete Project | Handles deletion of a project. Confirm soft-delete behavior in the service implementation. |
-| 9 | Get Project Overview | Retrieves a consolidated project overview. |
-| 10 | Get Project Statistics | Retrieves project-related statistics. Exact metrics depend on the service implementation. |
+- Create organization teams.
+- Retrieve organization teams.
+- Retrieve team information.
+- Retrieve team members.
+- Add team members.
+- Update team member records.
+- Delete teams.
+- Remove team members.
+- Retrieve team overview information.
 
-## 7.4 Project-Team Relationship
+---
+
+# 8. Project Management Module
+
+**Base URL:** `/api/v1/projects`
+
+**Controller:** `ProjectController`
+
+**Validation:** `ProjectValidation`
+
+## 8.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | GET | `/:projectId` | `getSingleProject` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 2 | PATCH | `/:projectId` | `updateProject` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 3 | POST | `/:projectId/teams` | `assignTeamToProject` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 4 | GET | `/:projectId/teams` | `getProjectTeams` | Authenticated |
+| 5 | GET | `/:projectId/teams/:teamId` | `getSingleProjectTeam` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 6 | POST | `/:organizationId/projects` | `createProject` | ADMIN, OWNER, SUPER_ADMIN |
+| 7 | GET | `/:organizationId/projects` | `getAllProjects` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 8 | DELETE | `/:projectId` | `deleteProject` | ADMIN, OWNER, SUPER_ADMIN |
+| 9 | GET | `/:projectId/overview` | `getProjectOverview` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 10 | GET | `/:projectId/statistics` | `getProjectStatistics` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+
+## 8.2 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| Single Project | `getSingleProjectValidationSchema` |
+| Update Project | `updateProjectValidationSchema` |
+| Assign Team | `assignTeamValidationSchema` |
+| Project Teams | `getProjectTeamsValidationSchema` |
+| Single Project Team | `getSingleProjectTeamValidationSchema` |
+| Create Project | `createProjectValidationSchema` |
+| All Projects | `getAllProjectsValidationSchema` |
+| Delete Project | `deleteProjectValidationSchema` |
+| Project Overview | `getProjectOverviewValidationSchema` |
+| Project Statistics | `getProjectStatisticsValidationSchema` |
+
+## 8.3 Project-Team Relationship
 
 | Component | Responsibility |
 |---|---|
-| Organization | Owns the project and teams. |
-| Project | Represents a unit of organized work. |
-| Team | Can be assigned to a project through the project-team relationship. |
-| Project-Team Assignment | Connects a project with an assigned team. |
+| Organization | Owns projects and teams |
+| Project | Represents an organized unit of work |
+| Team | Participates in assigned projects |
+| Project-Team Relationship | Connects projects with teams |
+
+The project-team relationship is managed through dedicated assignment endpoints.
 
 ---
 
-# 8. Task Management Module
+# 9. Task Management Module
 
-## 8.1 Module Overview
+**Base URL:** `/api/v1/task-management`
 
-| Property | Details |
+**Controller:** `TaskManagementController`
+
+**Validation:** `TaskManagementValidation`
+
+## 9.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/projects/:projectId/tasks` | `createTask` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 2 | GET | `/projects/:projectId/tasks` | `getAllTasks` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 3 | GET | `/tasks/:taskId` | `getSingleTask` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 4 | PATCH | `/tasks/:taskId` | `updateTask` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 5 | DELETE | `/tasks/:taskId` | `deleteTask` | MANAGER, ADMIN, OWNER, SUPER_ADMIN |
+| 6 | GET | `/my-tasks` | `getMyTasks` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+| 7 | GET | `/teams/:teamId/tasks` | `getTeamTasks` | MANAGER, ADMIN, OWNER, SUPER_ADMIN, MEMBER |
+
+## 9.2 Validation Mapping
+
+| Endpoint | Validation |
 |---|---|
-| Module | Task Management |
-| Base URL | `/api/v1/task-management` |
-| Controller | `TaskManagementController` |
-| Validation | `TaskManagementValidation` |
-| Purpose | Creates, retrieves, updates, and deletes tasks, and provides a current-user task listing. |
+| Create Task | `createTask` |
+| All Tasks | `getAllTasks` |
+| Single Task | `getSingleTask` |
+| Update Task | `updateTask` |
+| Delete Task | `deleteTaskValidationSchema` |
+| My Tasks | `getMyTasks` |
+| Team Tasks | `getTeamTasksZodSchema` |
 
-## 8.2 Endpoint Mapping
-
-| # | Method | Endpoint | Controller Handler | Validation | Route Authentication / Access |
-|---:|---|---|---|---|---|
-| 1 | POST | `/projects/:projectId/tasks` | `createTask` | `createTask` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 2 | GET | `/projects/:projectId/tasks` | `getAllTasks` | `getAllTasks` | Authenticated |
-| 3 | GET | `/tasks/:taskId` | `getSingleTask` | `getSingleTask` | Authenticated |
-| 4 | PATCH | `/tasks/:taskId` | `updateTask` | `updateTask` | Authenticated |
-| 5 | DELETE | `/tasks/:taskId` | `deleteTask` | `deleteTaskValidationSchema` | `MANAGER`, `ORGANIZATION_ADMIN`, `ORGANIZATION_OWNER`, `SUPER_ADMIN` |
-| 6 | GET | `/my-tasks` | `getMyTasks` | `getMyTasks` | Authenticated |
-
-## 8.3 Endpoint Responsibilities
-
-| # | API | Responsibility |
-|---:|---|---|
-| 1 | Create Task | Creates a task under the project identified by `projectId`. |
-| 2 | Get All Tasks | Retrieves tasks for the specified project. |
-| 3 | Get Single Task | Retrieves one task by its task ID. |
-| 4 | Update Task | Updates a task by its task ID. |
-| 5 | Delete Task | Handles task deletion. Confirm deletion behavior in the service implementation. |
-| 6 | Get My Tasks | Retrieves the authenticated user's task list. The exact membership and filtering rules are determined by the service implementation. |
-
-## 8.4 Task Resource Relationship
+## 9.3 Task Resource Relationships
 
 | Resource | Relationship |
 |---|---|
-| Project | A task is created under a project. |
-| Team | A task may be associated with a team according to the task data model and service rules. |
-| User | The authenticated user interacts with task endpoints according to authorization rules. |
+| Organization | Provides the organizational context |
+| Project | Contains tasks |
+| Team | Can be associated with tasks |
+| User | Interacts with tasks through authorized team membership |
+
+Task assignment and filtering rules must be confirmed from the task service implementation.
 
 ---
 
-# 9. Authentication and Validation Notes
+# 10. Plan Management Module
 
-## 9.1 Authentication Middleware Usage
+**Base URL:** `/api/v1/plan`
 
-| Route Configuration | Meaning |
+**Controller:** `PlanController`
+
+**Validation:** `PlanValidation`
+
+## 10.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/` | `createPlan` | SUPER_ADMIN |
+| 2 | GET | `/plans` | `getAllPlans` | Public |
+| 3 | GET | `/:planId` | `getSinglePlan` | Public |
+| 4 | PATCH | `/:planId` | `updatePlan` | SUPER_ADMIN |
+| 5 | DELETE | `/:planId` | `deletePlan` | SUPER_ADMIN |
+
+## 10.2 Validation Mapping
+
+| Endpoint | Validation |
 |---|---|
-| No `auth()` middleware | No authentication middleware is configured at the route level. |
-| `auth()` | Authentication middleware is applied without explicit role arguments in the route. |
-| `auth(Role.SUPER_ADMIN)` | Route explicitly restricts access to the Super Admin role. |
-| `auth(Role.X, Role.Y, ...)` | Route explicitly supplies the listed global roles to the authentication middleware. |
+| Create Plan | `createPlan` |
+| Single Plan | `getSinglePlan` |
+| Update Plan | `updatePlan` |
+| Delete Plan | `deletePlan` |
 
-> Route-level role configuration does not replace service-level authorization. Controllers and services should also enforce resource ownership, organization membership, and resource-specific permissions where required.
+## 10.3 Endpoint Responsibilities
 
-## 9.2 Validation Middleware
-
-Routes using `validateRequest(...)` pass a module-specific schema to the validation middleware.
-
-| Module | Validation Object |
-|---|---|
-| Authentication | `AuthValidation` |
-| Organization | `OrganizationValidations` |
-| Super Admin | `SuperAdminValidation` |
-| User Management | `UserValidations` |
-| Team Management | `TeamValidation` |
-| Project Management | `ProjectValidation` |
-| Task Management | `TaskManagementValidation` |
+- Create subscription plans.
+- Retrieve available plans.
+- Retrieve individual plan details.
+- Update plan information.
+- Delete or deactivate plans according to service implementation.
 
 ---
 
-# 10. Route Review Notes
+# 11. Subscription Module
 
-The following items are visible directly from the supplied route files and should be checked before production release.
+**Base URL:** `/api/v1/subscription`
+
+**Controller:** `SubscriptionController`
+
+**Validation:** `SubscriptionValidation`
+
+## 11.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/organizations/:organizationId` | `createSubscription` | SUPER_ADMIN, ORGANIZATION_OWNER |
+| 2 | PATCH | `/:subscriptionId/cancel` | `cancelSubscription` | SUPER_ADMIN, OWNER, ADMIN |
+| 3 | PATCH | `/:subscriptionId/resume` | `resumeSubscription` | SUPER_ADMIN, OWNER, ADMIN |
+| 4 | POST | `/organizations/:organizationId/renew` | `renewSubscription` | SUPER_ADMIN, OWNER, ADMIN |
+| 5 | GET | `/organizations/:organizationId` | `getCurrentSubscription` | SUPER_ADMIN, OWNER, ADMIN |
+| 6 | GET | `/organizations/:organizationId/history` | `getSubscriptionHistory` | SUPER_ADMIN, OWNER, ADMIN |
+
+## 11.2 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| Create Subscription | `createSubscription` |
+| Cancel Subscription | `cancelSubscription` |
+| Resume Subscription | `resumeSubscription` |
+| Renew Subscription | `renewSubscription` |
+| Current Subscription | `getCurrentSubscription` |
+| Subscription History | `getSubscriptionHistory` |
+
+## 11.3 Subscription Responsibilities
+
+- Create subscriptions for organizations.
+- Schedule subscription cancellation.
+- Resume eligible subscriptions.
+- Request subscription renewal.
+- Retrieve current subscription details.
+- Retrieve subscription history.
+
+## 11.4 Subscription Architecture
+
+Subscriptions are organization-based.
+
+The organization is the subscription owner, while user permissions determine who can manage the subscription.
+
+Subscription limits and feature availability should be enforced by the backend service rather than trusted to frontend state.
+
+---
+
+# 12. Payment Module
+
+**Base URL:** `/api/v1/payment`
+
+**Controller:** `PaymentController`
+
+**Validation:** `PaymentValidation`
+
+## 12.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/:subscriptionId` | `initPayment` | ORGANIZATION_OWNER |
+| 2 | GET | `/:paymentId` | `getPaymentDetails` | ADMIN, SUPER_ADMIN, OWNER |
+| 3 | GET | `/organizations/:organizationId` | `getPaymentHistory` | ADMIN, SUPER_ADMIN, OWNER |
+| 4 | POST | `/sslcommerz/success` | `successPayment` | SUPER_ADMIN, OWNER |
+| 5 | POST | `/sslcommerz/fail` | `failPayment` | SUPER_ADMIN, OWNER |
+| 6 | POST | `/sslcommerz/cancel` | `cancelPayment` | SUPER_ADMIN, OWNER |
+
+## 12.2 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| Initialize Payment | `createPayment` |
+| Payment Details | `getPaymentDetails` |
+| Payment History | `getPaymentHistory` |
+| Success Callback | No route validation configured |
+| Fail Callback | No route validation configured |
+| Cancel Callback | No route validation configured |
+
+## 12.3 Endpoint Responsibilities
+
+- Initialize payments for subscriptions.
+- Retrieve payment details.
+- Retrieve organization payment history.
+- Process successful payment callbacks.
+- Process failed payment callbacks.
+- Process cancelled payment callbacks.
+
+## 12.4 Payment Gateway Integration
+
+The payment module integrates with SSLCommerz.
+
+The frontend should follow the payment URL returned by the backend. Payment status should be considered authoritative only after backend-side gateway verification and successful database processing.
+
+**Security note:** Gateway callback authentication and signature verification must be reviewed. Route-level JWT authentication alone should not be assumed to establish the authenticity of a payment gateway callback.
+
+---
+
+# 13. Refund Module
+
+**Base URL:** `/api/v1/refund`
+
+**Controller:** `RefundController`
+
+**Validation:** `RefundValidation`
+
+## 13.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | POST | `/payments/:paymentId` | `createRefund` | SUPER_ADMIN, OWNER, ADMIN |
+| 2 | GET | `/payments/:paymentId` | `getPaymentRefunds` | SUPER_ADMIN, OWNER, ADMIN |
+| 3 | GET | `/:refundId` | `getRefundDetails` | SUPER_ADMIN, OWNER, ADMIN |
+| 4 | GET | `/:refundId/status` | `checkRefundStatus` | SUPER_ADMIN, OWNER, ADMIN |
+
+## 13.2 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| Create Refund | `createRefund` |
+| Payment Refund History | `getPaymentRefunds` |
+| Refund Details | `getRefundDetails` |
+| Refund Status | `getRefundDetails` |
+
+## 13.3 Endpoint Responsibilities
+
+- Create refund requests for payments.
+- Retrieve refund history for a payment.
+- Retrieve individual refund details.
+- Check refund processing status.
+
+Refund approval, gateway processing, and status transitions must be verified against the refund service.
+
+---
+
+# 14. Invoice Module
+
+**Base URL:** `/api/v1/invoice`
+
+**Controller:** `InvoiceController`
+
+**Validation:** `InvoiceValidation`
+
+## 14.1 Endpoint Mapping
+
+| # | Method | Endpoint | Controller | Authentication |
+|---:|---|---|---|---|
+| 1 | GET | `/organizations/:organizationId/invoices` | `getOrganizationInvoices` | Required |
+| 2 | GET | `/my-invoices` | `getMyInvoices` | Required |
+| 3 | GET | `/:invoiceId` | `getInvoiceDetails` | Required |
+| 4 | GET | `/:invoiceId/download` | `downloadInvoice` | Required |
+
+## 14.2 Validation Mapping
+
+| Endpoint | Validation |
+|---|---|
+| Organization Invoices | `getOrganizationInvoices` |
+| My Invoices | `getMyInvoices` |
+| Invoice Details | `getInvoiceDetails` |
+| Download Invoice | `downloadInvoice` |
+
+## 14.3 Endpoint Responsibilities
+
+- Retrieve organization invoices.
+- Retrieve invoices associated with the authenticated user.
+- Retrieve invoice details.
+- Download an invoice.
+
+Invoice access should be restricted to users authorized to access the associated payment or organization.
+
+---
+
+# 15. Authentication and Authorization
+
+## 15.1 Authentication Middleware
+
+The backend uses the `auth()` middleware to authenticate requests.
+
+| Configuration | Meaning |
+|---|---|
+| No `auth()` middleware | No route-level authentication configured |
+| `auth()` | Authentication required without explicit global role arguments |
+| `auth(Role.SUPER_ADMIN)` | Only Super Admin global role accepted |
+| `auth(Role.X, Role.Y)` | One of the specified global roles must be accepted |
+
+## 15.2 Authorization Responsibilities
+
+Route-level role restrictions do not replace service-level authorization.
+
+Services should verify:
+
+- Organization membership.
+- Organization ownership.
+- Organization-specific member roles.
+- Project access.
+- Team membership.
+- Resource ownership.
+- Subscription management permissions.
+- Payment and invoice access permissions.
+
+## 15.3 Important Security Considerations
+
+- Verify JWT signatures and expiration.
+- Validate the user's current database status.
+- Do not trust user IDs supplied by clients for ownership decisions.
+- Prevent cross-organization resource access.
+- Validate gateway callbacks independently.
+- Never expose private payment information to unauthorized users.
+- Enforce permission checks inside service methods.
+
+---
+
+# 16. File Upload Configuration
+
+The following multipart upload fields are explicitly present in the supplied routes.
+
+| Module | Endpoint | Method | Field Name |
+|---|---|---|---|
+| Organization | `/` | POST | `OrganizationFile` |
+| Organization | `/create-organizations` | POST | `OrganizationImage` |
+| Organization | `/:organizationId` | PATCH | `OrganizationImage` |
+| User | `/profile-image` | PATCH | `profileImage` |
+
+## 16.1 Frontend Multipart Example
+
+```ts
+const formData = new FormData();
+
+formData.append("profileImage", file);
+
+await axios.patch(
+    `${API_URL}/api/v1/user/profile-image`,
+    formData,
+    {
+        withCredentials: true,
+    }
+);
+```
+
+The field name must match the backend Multer configuration.
+
+File type, size restrictions, and storage behavior should be verified in the Multer and upload service configuration.
+
+---
+
+# 17. Route Review and Security Notes
+
+The following observations are based on the supplied route files.
 
 | # | Module | Observation | Recommended Review |
 |---:|---|---|---|
-| 1 | Organization | `PATCH /:organizationId` has its validation and controller commented out. | Implement or remove the incomplete route. |
-| 2 | Organization | `PATCH /:organizationId/status` has its validation and controller commented out. | Implement or remove the incomplete route. |
-| 3 | Organization | `DELETE /:organizationId` has its controller commented out. | Implement or remove the incomplete route. |
-| 4 | Organization | `GET /` has its controller commented out. | Implement or remove the incomplete route. |
-| 5 | Project | `GET /:projectId/teams` uses `auth()` without explicit route roles. | Verify resource-level authorization in the service. |
-| 6 | Project | `GET /:projectId/statistics` uses `auth()` without explicit route roles. | Verify resource-level authorization in the service. |
-| 7 | Team | Add and update member routes use `auth()` without explicit route roles. | Verify organization and team-level permission checks in the service. |
-| 8 | User | Profile image route uses Multer but no Zod validation middleware. | Verify file type, file size, and upload error handling. |
-| 9 | Authentication | `/refresh-token` does not use `auth()` at the route level. | Confirm that the refresh token is securely verified inside the controller/service. |
-| 10 | Organization | Organization upload routes use `OrganizationFile` and `OrganizationImage` as multipart field names. | Ensure the frontend uses the exact field names. |
+| 1 | Team | `ORGANIZATION_ADMIN` appears multiple times in role arrays | Remove duplicate entries |
+| 2 | Project | Project team listing uses `auth()` without explicit role arguments | Confirm service-level resource authorization |
+| 3 | Payment | SSLCommerz callbacks use JWT role authentication | Verify gateway callback design and authenticity |
+| 4 | Refund | Refund status uses `getRefundDetails` validation | Confirm that the same schema is appropriate |
+| 5 | Subscription | ADMIN can cancel and resume subscriptions | Verify organization-level permission checks |
+| 6 | Invoice | Invoice routes use `auth()` without explicit roles | Verify organization and payment ownership |
+| 7 | Organization | Public routes have no authentication | Ensure only intentionally public data is returned |
+| 8 | Organization Member | Invitation response uses authenticated access | Verify invitation token and recipient ownership |
+| 9 | User | Profile image upload has no Zod validation | Verify Multer file type and size limits |
+| 10 | Project | `/:projectId/teams` route appears before `/:projectId/teams/:teamId` | Confirm expected route matching and validation behavior |
+| 11 | Team | Several route role arrays contain duplicate organization admin roles | Clean up route declarations |
+| 12 | Organization | Organization update permits ADMIN and OWNER | Verify whether both roles should have all update permissions |
+
+## 17.1 Additional Production Checks
+
+- Apply rate limiting to authentication endpoints.
+- Protect password reset and email verification flows.
+- Verify refresh-token rotation and invalidation.
+- Use idempotency protection for payment callbacks.
+- Ensure database transactions protect related billing operations.
+- Validate pagination and filtering on list endpoints.
+- Avoid logging passwords, tokens, payment secrets, or sensitive invitation data.
+- Verify organization membership before joining Socket.IO rooms.
+- Revalidate or revoke Socket.IO access when membership changes.
 
 ---
 
-# 11. Documented Endpoint Summary
+# 18. Documented Endpoint Summary
 
-## 11.1 Endpoint Count by Module
+## 18.1 Endpoint Count by Module
 
-| # | Module | Routes Found |
+| # | Module | Routes |
 |---:|---|---:|
 | 1 | Authentication | 9 |
-| 2 | Organization | 17 |
-| 3 | Super Admin | 7 |
-| 4 | User Management | 5 |
-| 5 | Team Management | 9 |
-| 6 | Project Management | 10 |
-| 7 | Task Management | 6 |
-| | **Total Route Definitions** | **63** |
+| 2 | Organization | 14 |
+| 3 | Organization Member | 7 |
+| 4 | Super Admin | 24 |
+| 5 | User Management | 2 |
+| 6 | Team Management | 9 |
+| 7 | Project Management | 10 |
+| 8 | Task Management | 7 |
+| 9 | Plan Management | 5 |
+| 10 | Subscription | 6 |
+| 11 | Payment | 6 |
+| 12 | Refund | 4 |
+| 13 | Invoice | 4 |
+| | **Total** | **107** |
 
-> The Organization module includes four route definitions whose controller handlers are currently commented out. Therefore, the number of configured route definitions is not the same as the number of fully implemented, working APIs.
+The count includes active route definitions from the latest supplied route files. Commented-out routes are excluded.
 
-## 11.2 Documentation Completion Status
+## 18.2 Module Coverage
+
+| Module | Documented |
+|---|---|
+| Authentication | Yes |
+| Organization | Yes |
+| Organization Member | Yes |
+| Super Admin | Yes |
+| User Management | Yes |
+| Team Management | Yes |
+| Project Management | Yes |
+| Task Management | Yes |
+| Plan Management | Yes |
+| Subscription | Yes |
+| Payment | Yes |
+| Refund | Yes |
+| Invoice | Yes |
+
+---
+
+# 19. Documentation Completion Status
 
 | Documentation Item | Status |
 |---|---|
-| Route methods and paths | Documented from supplied route files |
-| Controller handler names | Documented from supplied route files |
-| Validation schema names | Documented where configured |
-| Route-level authentication | Documented from supplied route files |
-| Route-level role restrictions | Documented from supplied route files |
-| Controller execution details | Pending controller source review |
-| Service business logic | Pending service source review |
-| Exact request body and query fields | Pending validation source review |
-| Database operations | Pending service and Prisma source review |
-| Exact success response structures | Pending controller and response helper review |
-| Exact error messages and conditions | Pending controller/service review |
+| Module names | Documented |
+| Route methods and paths | Documented |
+| Controller handlers | Documented |
+| Validation schema references | Documented |
+| Route-level authentication | Documented |
+| Route-level global roles | Documented |
+| Multipart upload fields | Documented |
+| Request body field details | Pending validation source review |
+| Query parameter details | Pending validation source review |
+| Controller response structures | Pending controller review |
+| Business logic | Pending service review |
+| Database relationships | Pending Prisma and service review |
+| Exact error responses | Pending controller and error-handler review |
+| Socket.IO event contracts | Pending Socket.IO implementation review |
+| Complete frontend examples | Pending payload and response verification |
 
 ---
 
-## Final Note
+# Final Note
 
-This document is the central API integration reference for the TeamOrbit backend.
+This document serves as the central route-level API integration reference for the TeamOrbit backend.
 
-It is intended to help frontend developers understand the available API endpoints, their controllers, validation schemas, authentication requirements, and module responsibilities.
+It covers authentication, organization management, organization membership, user administration, team management, project management, task management, subscription billing, payment processing, refund management, invoice management, and platform administration.
 
-For complete integration accuracy, the controller, service, validation, and Prisma implementations should be reviewed and documented alongside this route reference.
+For complete production-ready frontend integration, the remaining controller, service, validation, Prisma, and application configuration details should be reviewed and added without assuming undocumented behavior.
