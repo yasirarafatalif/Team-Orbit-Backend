@@ -21,6 +21,7 @@ import { AppError } from '../../utils/AppError'
 import crypto from 'crypto'
 import { redisClient } from '../../lib/redis';
 import { EmailService } from '../../utils/email.service';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 
 const registerUser = async (payload: IRegisterUserPayload) => {
@@ -145,18 +146,38 @@ const verifyEmailWithUser = async (payload: IEmailVerifyPayload) => {
 
 
     //create db to data
-    const createdUser = await prisma.user.create({
-        data: {
-            name: patientPayload.name,
-            email: patientPayload.email,
-            password: patientPayload.password,
-            role: Role.GUEST,
-            status: UserStatus.ACTIVE,
-            emailVerified: true,
+    const createdUser = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+            data: {
+                name: patientPayload.name,
+                email: patientPayload.email,
+                password: patientPayload.password,
+                role: Role.GUEST,
+                status: UserStatus.ACTIVE,
+                emailVerified: true,
+            },
+            omit: {
+                password: true,
+            },
+        });
 
-        },
-        omit: { password: true },
+        await AuditLogService.createAuditLog(
+            {
+                actorId: user.id,
+                action: "USER_REGISTERED",
+                entity: "USER",
+                entityId: user.id,
+                description: "A new user registered successfully after email verification.",
+                metadata: {
+                    role: user.role,
+                    authProvider: "CREDENTIAL",
+                    emailVerified: true,
+                },
+            },
+            tx
+        );
 
+        return user;
     });
 
     await redisClient.del(patientRegistrationKey);
@@ -238,11 +259,38 @@ const loginUser = async (payload: ILoginUserPayload) => {
     const isPasswordMatched = await bcrypt.compare(password, user.password);
 
     if (!isPasswordMatched) {
+        try {
+            await AuditLogService.createAuditLog({
+                actorId: user.id,
+                action: "LOGIN_FAILED",
+                entity: "USER",
+                entityId: user.id,
+                description: "User login failed due to invalid credentials.",
+                metadata: {
+                    reason: "INVALID_PASSWORD",
+                },
+            });
+        } catch (error) {
+            console.error("Failed to record login audit log:", error);
+        }
+
         throw new AppError(
             httpStatus.UNAUTHORIZED,
             'Invalid email or password.'
         );
-    }
+    };
+
+    await AuditLogService.createAuditLog({
+        actorId: user.id,
+        action: "USER_LOGIN",
+        entity: "USER",
+        entityId: user.id,
+        description: "User logged in successfully.",
+        metadata: {
+            authProvider: user.authProvider,
+            role: user.role,
+        },
+    });
 
     const jwtPayload = {
         userId: user.id,
@@ -556,6 +604,16 @@ const forgetPassword = async (payload: IForgotPasswordPayload) => {
             year: new Date().getFullYear(),
         },
     });
+    await AuditLogService.createAuditLog({
+        actorId: isUserExist.id,
+        action: "PASSWORD_RESET_REQUESTED",
+        entity: "USER",
+        entityId: isUserExist.id,
+        description: "User requested a password reset OTP.",
+        metadata: {
+            method: "EMAIL_OTP",
+        },
+    });
     return null;
 };
 
@@ -651,13 +709,29 @@ const resetPassword = async (payload: IResetPasswordPayload) => {
         Number(config.bcrypt_salt_rounds),
     );
 
-    await prisma.user.update({
-        where: {
-            email: isUserExist.email,
-        },
-        data: {
-            password: hashedNewPassword,
-        },
+    await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+            where: {
+                id: isUserExist.id,
+            },
+            data: {
+                password: hashedNewPassword,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: isUserExist.id,
+                action: "PASSWORD_RESET",
+                entity: "USER",
+                entityId: isUserExist.id,
+                description: "User reset their password successfully.",
+                metadata: {
+                    method: "EMAIL_OTP",
+                },
+            },
+            tx
+        );
     });
 
     await redisClient.del([key]);
@@ -756,13 +830,26 @@ const changePassword = async (payload: IChangePasswordPayload) => {
         Number(config.bcrypt_salt_rounds),
     );
 
-    await prisma.user.update({
-        where: {
-            email: isUserExist.email,
-        },
-        data: {
-            password: hashedNewPassword,
-        },
+    await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+            where: {
+                id: isUserExist.id,
+            },
+            data: {
+                password: hashedNewPassword,
+            },
+        });
+
+        await AuditLogService.createAuditLog(
+            {
+                actorId: isUserExist.id,
+                action: "PASSWORD_CHANGED",
+                entity: "USER",
+                entityId: isUserExist.id,
+                description: "User changed their password successfully.",
+            },
+            tx
+        );
     });
 
 
@@ -781,11 +868,6 @@ const changePassword = async (payload: IChangePasswordPayload) => {
     return null;
 
 };
-
-
-
-
-
 
 export const AuthService = {
     registerUser,

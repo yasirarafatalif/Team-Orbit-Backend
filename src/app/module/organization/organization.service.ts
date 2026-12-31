@@ -10,6 +10,7 @@ import { Prisma } from '../../../generated/prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
 import { generateSlug } from '../../utils/Slug-generator';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 
 // Get All Public Organizations
@@ -497,31 +498,57 @@ const applyForOrganization = async (
 
 
     try {
-        //  Create organization request
-        const result = await prisma.organizationRequest.create({
-            data: {
-                name,
-                slug: baseSlug,
-                description: description as string,
+        const result = await prisma.$transaction(async (tx) => {
 
-                applicantId: isUserExist.id,
+            // Create organization request
+            const organizationRequest = await tx.organizationRequest.create({
+                data: {
+                    name,
+                    slug: baseSlug,
+                    description: description as string,
+                    applicantId: isUserExist.id,
+                    logoPublicId: cloudinaryResult.public_id,
+                    logoUrl: cloudinaryResult.secure_url,
+                    status: OrganizationRequestStatus.PENDING,
+                },
+            });
 
-                logoPublicId: cloudinaryResult.public_id,
-                logoUrl: cloudinaryResult.secure_url,
+            // Create Audit Log
+            await AuditLogService.createAuditLog({
+                actorId: isUserExist.id,
+                action: "ORGANIZATION_APPLICATION_SUBMITTED",
+                entity: "ORGANIZATION_REQUEST",
+                entityId: organizationRequest.id,
+                description: `User submitted an application to create organization "${name}".`,
+                metadata: {
+                    organizationName: name,
+                    organizationSlug: baseSlug,
+                    applicantId: isUserExist.id,
+                    status: organizationRequest.status,
+                    logoUrl: organizationRequest.logoUrl,
+                },
+            }, tx);
 
-                status: OrganizationRequestStatus.PENDING,
-            },
+            return organizationRequest;
         });
 
         return result;
 
-    } catch (error: any) {
-        // Delete uploaded image if database operation fails
-        await cloudinary.uploader.destroy(
-            cloudinaryResult.public_id
-        );
+    } catch (error) {
 
-        throw new AppError(httpStatus.BAD_REQUEST, error.message as string);
+        // Cleanup uploaded Cloudinary image if database transaction fails
+        try {
+            await cloudinary.uploader.destroy(
+                cloudinaryResult.public_id
+            );
+        } catch (cleanupError) {
+            console.error(
+                "Failed to cleanup organization logo:",
+                cleanupError
+            );
+        }
+
+        throw error;
     }
 
 
@@ -1148,6 +1175,7 @@ const getSingleOrganizationMember = async (
 
 
 // update organization status
+
 const updateOrganizationStatus = async (
     organizationId: string,
     payload: IUpdateOrganizationStatus,
@@ -1176,24 +1204,54 @@ const updateOrganizationStatus = async (
         );
     }
 
-    // Update Organization Status
-    const updatedOrganization = await prisma.organization.update({
-        where: {
-            id: organizationId,
-        },
-        data: {
-            status: payload.status,
-        },
-        select: {
-            id: true,
-            name: true,
-            slug: true,
-            status: true,
-            updatedAt: true,
-        },
-    });
+    // Prevent unnecessary update
+    if (organization.status === payload.status) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            `Organization is already ${payload.status}`
+        );
+    }
 
-    return updatedOrganization;
+    return await prisma.$transaction(async (tx) => {
+
+        // Update Organization Status
+        const updatedOrganization = await tx.organization.update({
+            where: {
+                id: organizationId,
+            },
+            data: {
+                status: payload.status,
+            },
+            select: {
+                id: true,
+                name: true,
+                slug: true,
+                status: true,
+                updatedAt: true,
+            },
+        });
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_STATUS_UPDATED",
+            entity: "ORGANIZATION",
+            entityId: updatedOrganization.id,
+            description: `Organization "${updatedOrganization.name}" status was changed from ${organization.status} to ${updatedOrganization.status}.`,
+            metadata: {
+                organizationName: updatedOrganization.name,
+                organizationSlug: updatedOrganization.slug,
+                changes: {
+                    status: {
+                        previous: organization.status,
+                        new: updatedOrganization.status,
+                    },
+                },
+            },
+        }, tx);
+
+        return updatedOrganization;
+    });
 };
 
 // update organization details
@@ -1271,30 +1329,67 @@ const updateOrganization = async (
     }
 
     try {
-        // Update Organization
-        const updatedOrganization = await prisma.organization.update({
-            where: {
-                id: organizationId,
-            },
+        const updatedOrganization = await prisma.$transaction(async (tx) => {
 
-            data: {
-                ...payload,
+            // Update Organization
+            const updated = await tx.organization.update({
+                where: {
+                    id: organizationId,
+                },
+                data: {
+                    ...payload,
 
-                ...(cloudinaryResult && {
-                    logoPublicId: cloudinaryResult.public_id,
-                    logoUrl: cloudinaryResult.secure_url,
-                }),
-            },
+                    ...(cloudinaryResult && {
+                        logoPublicId: cloudinaryResult.public_id,
+                        logoUrl: cloudinaryResult.secure_url,
+                    }),
+                },
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    description: true,
+                    logoUrl: true,
+                    status: true,
+                    updatedAt: true,
+                },
+            });
 
-            select: {
-                id: true,
-                name: true,
-                slug: true,
-                description: true,
-                logoUrl: true,
-                status: true,
-                updatedAt: true,
-            },
+            // Create Audit Log
+            await AuditLogService.createAuditLog({
+                actorId: user.userId,
+                action: "ORGANIZATION_UPDATED",
+                entity: "ORGANIZATION",
+                entityId: updated.id,
+                description: `Organization "${updated.name}" was updated.`,
+                metadata: {
+                    organizationId: updated.id,
+                    changes: {
+                        name: payload.name !== undefined
+                            ? {
+                                previous: organization.name,
+                                new: updated.name,
+                            }
+                            : undefined,
+
+                        description: payload.description !== undefined
+                            ? {
+                                previous: organization.description,
+                                new: updated.description,
+                            }
+                            : undefined,
+
+                        logo: cloudinaryResult
+                            ? {
+                                previous: organization.logoUrl,
+                                new: updated.logoUrl,
+                            }
+                            : undefined,
+                    },
+                },
+            }, tx);
+
+            return updated;
         });
 
         // Delete Previous Logo After Successful DB Update
@@ -1307,8 +1402,10 @@ const updateOrganization = async (
                     organization.logoPublicId
                 );
             } catch (error) {
-                // Do not fail the update if old logo deletion fails
-                console.error("Old organization logo deletion failed:", error);
+                console.error(
+                    "Old organization logo deletion failed:",
+                    error
+                );
             }
         }
 
@@ -1334,6 +1431,7 @@ const updateOrganization = async (
 };
 
 // Delete Organization
+
 const deleteOrganization = async (
     organizationId: string,
     user: RequestWithUser
@@ -1366,23 +1464,42 @@ const deleteOrganization = async (
         user.role
     );
 
-    // Soft delete organization
-    const deletedOrganization = await prisma.organization.update({
-        where: {
-            id: organizationId,
-        },
-        data: {
-            deletedAt: new Date(),
-        },
-        select: {
-            id: true,
-            name: true,
-            slug: true,
-            deletedAt: true,
-        },
-    });
+    return await prisma.$transaction(async (tx) => {
 
-    return deletedOrganization;
+        // Soft delete organization
+        const deletedOrganization = await tx.organization.update({
+            where: {
+                id: organizationId,
+            },
+            data: {
+                deletedAt: new Date(),
+            },
+            select: {
+                id: true,
+                name: true,
+                slug: true,
+                deletedAt: true,
+            },
+        });
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_DELETED",
+            entity: "ORGANIZATION",
+            entityId: deletedOrganization.id,
+            description: `Organization "${deletedOrganization.name}" was deleted.`,
+            metadata: {
+                organizationId: deletedOrganization.id,
+                organizationName: deletedOrganization.name,
+                organizationSlug: deletedOrganization.slug,
+                deletedAt: deletedOrganization.deletedAt?.toISOString(),
+                deletionType: "SOFT_DELETE",
+            },
+        }, tx);
+
+        return deletedOrganization;
+    });
 };
 
 // My organizations requests

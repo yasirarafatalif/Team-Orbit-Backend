@@ -10,6 +10,7 @@ import { checkOrganizationMemberLimit } from '../../utils/MemberLimtCheck.utils'
 import { checkOrganizationAdminPermission } from '../../utils/Role-Check.utlis';
 import { EmailService } from '../../utils/email.service';
 import config from '../../config';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const inviteMember = async (
     organizationId: string,
@@ -133,26 +134,46 @@ const inviteMember = async (
         Date.now() + 7 * 24 * 60 * 60 * 1000
     );
 
-    //  Create invitation
-    const invitation = await prisma.organizationInvitation.create({
-        data: {
-            organizationId,
-            email,
-            organizationRole: payload.organizationRole,
-            tokenHash,
-            invitedById: user.userId,
-            expiresAt,
-        },
-        select: {
-            id: true,
-            email: true,
-            organizationRole: true,
-            status: true,
-            expiresAt: true,
-            createdAt: true,
-        },
-    });
+    // Create invitation and audit log
+    const invitation = await prisma.$transaction(async (tx) => {
 
+        const newInvitation = await tx.organizationInvitation.create({
+            data: {
+                organizationId,
+                email,
+                organizationRole: payload.organizationRole,
+                tokenHash,
+                invitedById: user.userId,
+                expiresAt,
+            },
+            select: {
+                id: true,
+                email: true,
+                organizationRole: true,
+                status: true,
+                expiresAt: true,
+                createdAt: true,
+            },
+        });
+
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_INVITATION_CREATED",
+            entity: "ORGANIZATION_INVITATION",
+            entityId: newInvitation.id,
+            description: `An invitation was sent to "${email}" for organization "${organization.name}".`,
+            metadata: {
+                organizationId,
+                organizationName: organization.name,
+                invitationEmail: email,
+                organizationRole: payload.organizationRole,
+                expiresAt: expiresAt.toISOString(),
+                status: newInvitation.status,
+            },
+        }, tx);
+
+        return newInvitation;
+    });
 
     const frontendUrl = config.frontend_url;
 
@@ -194,13 +215,12 @@ const respondMemberInvitation = async (
     payload: IRespondOrganizationInvitation,
     user: RequestWithUser
 ) => {
-    console.log("payload", payload.token)
+
     if (!payload.token) {
         throw new AppError(
-            httpStatus.NOT_FOUND,
-            "Token not found."
+            httpStatus.BAD_REQUEST,
+            "Invitation token is required."
         );
-
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -371,6 +391,7 @@ const respondMemberInvitation = async (
         let membership = null;
 
         if (payload.action === "ACCEPTED") {
+            // Create organization membership
             membership = await tx.organizationMember.create({
                 data: {
                     organizationId: invitation.organizationId,
@@ -385,24 +406,60 @@ const respondMemberInvitation = async (
                     joinedAt: true,
                 },
             });
-            await tx.organizationInvitation.delete(
-                {
-                    where: {
-                        id: invitation.id
-                    }
-                }
-            );
-            await tx.user.update(
-                {
-                    where: {
-                        id: currentUser.id
-                    },
-                    data: {
-                        role: Role.MEMBER
-                    }
-                }
-            );
 
+            // Update global user role
+            await tx.user.update({
+                where: {
+                    id: currentUser.id,
+                },
+                data: {
+                    role: Role.MEMBER,
+                },
+            });
+
+            // Delete accepted invitation
+            await tx.organizationInvitation.delete({
+                where: {
+                    id: invitation.id,
+                },
+            });
+
+            // Audit Log
+            await AuditLogService.createAuditLog({
+                actorId: currentUser.id,
+                action: "ORGANIZATION_INVITATION_ACCEPTED",
+                entity: "ORGANIZATION_INVITATION",
+                entityId: invitation.id,
+                description: `User "${currentUser.email}" accepted an organization invitation.`,
+                metadata: {
+                    organizationId: invitation.organizationId,
+                    invitationEmail: invitation.email,
+                    organizationRole: invitation.organizationRole,
+                    previousStatus: invitation.status,
+                    newStatus: "ACCEPTED",
+                    membershipId: membership.id,
+                },
+            }, tx);
+
+        } else if (payload.action === "DECLINED") {
+
+            // Audit Log
+            await AuditLogService.createAuditLog({
+                actorId: currentUser.id,
+                action: "ORGANIZATION_INVITATION_REJECTED",
+                entity: "ORGANIZATION_INVITATION",
+                entityId: invitation.id,
+                description: `User "${currentUser.email}" rejected an organization invitation.`,
+                metadata: {
+                    organizationId: invitation.organizationId,
+                    invitationEmail: invitation.email,
+                    organizationRole: invitation.organizationRole,
+                    previousStatus: invitation.status,
+                    newStatus: "REJECTED",
+                },
+            }, tx);
+
+            // TODO: Update invitation status to REJECTED
         }
 
 
@@ -445,42 +502,12 @@ const deleteOrganizationInvitation = async (
         }
 
         // Verify requester permission
-        if (user.role !== Role.SUPER_ADMIN) {
-            const requesterMembership =
-                await tx.organizationMember.findFirst({
-                    where: {
-                        organizationId,
-                        userId: user.userId,
-                        status: OrganizationMemberStatus.ACTIVE,
-                    },
-                    select: {
-                        organizationRole: true,
-                    },
-                });
-
-            if (!requesterMembership) {
-                throw new AppError(
-                    httpStatus.FORBIDDEN,
-                    "You are not an active member of this organization"
-                );
-            }
-
-            const allowedRoles: OrganizationMemberRole[] = [
-                OrganizationMemberRole.ORGANIZATION_OWNER,
-                OrganizationMemberRole.ORGANIZATION_ADMIN,
-            ];
-
-            if (
-                !allowedRoles.includes(
-                    requesterMembership.organizationRole
-                )
-            ) {
-                throw new AppError(
-                    httpStatus.FORBIDDEN,
-                    "You don't have permission to cancel invitations"
-                );
-            }
-        }
+        await checkOrganizationAdminPermission(
+            prisma,
+            organizationId,
+            user.userId,
+            user.role
+        )
 
         // Find invitation
         const invitation = await tx.organizationInvitation.findFirst({
@@ -491,6 +518,8 @@ const deleteOrganizationInvitation = async (
             select: {
                 id: true,
                 status: true,
+                email: true,
+                organizationRole: true,
             },
         });
 
@@ -515,6 +544,22 @@ const deleteOrganizationInvitation = async (
             },
         });
 
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_INVITATION_CANCELLED",
+            entity: "ORGANIZATION_INVITATION",
+            entityId: invitation.id,
+            description: `Invitation for "${invitation.email}" was cancelled.`,
+            metadata: {
+                organizationId,
+                invitationEmail: invitation.email,
+                previousStatus: invitation.status,
+                organizationRole: invitation.organizationRole,
+            },
+        }, tx);
+
+
         return {
             invitationId: invitation.id,
             message: "Invitation deleted successfully",
@@ -523,6 +568,8 @@ const deleteOrganizationInvitation = async (
 };
 
 // update single organizations member status and role
+
+
 const updateOrganizationMemberStatus = async (
     organizationId: string,
     memberId: string,
@@ -663,13 +710,16 @@ const updateOrganizationMemberStatus = async (
 
 
         //  Update membership
+        // Update membership
         const updatedMember = await tx.organizationMember.update({
             where: {
                 id: targetMember.id,
             },
             data: {
                 status: payload.status ?? targetMember.status,
-                organizationRole: (payload.organizationRole as OrganizationMemberRole) ?? targetMember.organizationRole,
+                organizationRole:
+                    (payload.organizationRole as OrganizationMemberRole) ??
+                    targetMember.organizationRole,
             },
             select: {
                 id: true,
@@ -690,13 +740,32 @@ const updateOrganizationMemberStatus = async (
             },
         });
 
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_MEMBER_UPDATED",
+            entity: "ORGANIZATION_MEMBER",
+            entityId: updatedMember.id,
+            description: `Organization membership of user "${updatedMember.user.name}" was updated.`,
+            metadata: {
+                organizationId,
+                targetUserId: updatedMember.userId,
+                changes: {
+                    status: {
+                        previous: targetMember.status,
+                        new: updatedMember.status,
+                    },
+                    organizationRole: {
+                        previous: targetMember.organizationRole,
+                        new: updatedMember.organizationRole,
+                    },
+                },
+            },
+        }, tx);
+
         return updatedMember;
 
     })
-
-
-
-
 };
 
 // remove organizations member
@@ -727,42 +796,14 @@ const removeOrganizationMember = async (
         }
 
         // Verify requester permission
-        if (user.role !== Role.SUPER_ADMIN) {
-            const requesterMembership =
-                await tx.organizationMember.findFirst({
-                    where: {
-                        organizationId,
-                        userId: user.userId,
-                        status: OrganizationMemberStatus.ACTIVE,
-                    },
-                    select: {
-                        organizationRole: true,
-                    },
-                });
 
-            if (!requesterMembership) {
-                throw new AppError(
-                    httpStatus.FORBIDDEN,
-                    "You are not an active member of this organization"
-                );
-            }
+        await checkOrganizationAdminPermission(
+            prisma,
+            organizationId,
+            user.userId,
+            user.role
+        )
 
-            const allowedRoles: OrganizationMemberRole[] = [
-                OrganizationMemberRole.ORGANIZATION_OWNER,
-                OrganizationMemberRole.ORGANIZATION_ADMIN,
-            ];
-
-            if (
-                !allowedRoles.includes(
-                    requesterMembership.organizationRole
-                )
-            ) {
-                throw new AppError(
-                    httpStatus.FORBIDDEN,
-                    "You don't have permission to remove members"
-                );
-            }
-        }
 
         // Find target member
         const member = await tx.organizationMember.findFirst({
@@ -862,6 +903,15 @@ const removeOrganizationMember = async (
                 id: true,
             },
         });
+        // Remove member from all organization teams
+        const removedTeamMemberships = await tx.teamMember.deleteMany({
+            where: {
+                userId: member.userId,
+                teamId: {
+                    in: teamIds,
+                },
+            },
+        });
 
         // Remove team memberships
         await tx.teamMember.deleteMany({
@@ -890,7 +940,26 @@ const removeOrganizationMember = async (
                     role: Role.GUEST,
                 },
             });
-        }
+        };
+
+        // Create Audit Log
+        await AuditLogService.createAuditLog({
+            actorId: user.userId,
+            action: "ORGANIZATION_MEMBER_REMOVED",
+            entity: "ORGANIZATION_MEMBER",
+            entityId: member.id,
+            description: `A member was removed from organization ${organizationId}.`,
+            metadata: {
+                organizationId,
+                removedUserId: member.userId,
+                previousOrganizationRole: member.organizationRole,
+                removedTeamMemberships: removedTeamMemberships.count,
+                globalRoleReset: !otherActiveMembership,
+                newGlobalRole: !otherActiveMembership
+                    ? Role.GUEST
+                    : undefined,
+            },
+        }, tx);
 
         return {
             memberId: member.id,
@@ -901,6 +970,7 @@ const removeOrganizationMember = async (
 };
 
 // get members invitation
+
 const getOrganizationInvitations = async (
     organizationId: string,
     query: IGetOrganizationInvitationsQuery,
@@ -1019,7 +1089,9 @@ const getOrganizationInvitations = async (
     };
 };
 
+
 // get my invitations
+
 const getMyInvitations = async (user: RequestWithUser) => {
     // Find logged-in user
     const currentUser = await prisma.user.findUnique({
